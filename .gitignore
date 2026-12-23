@@ -1,0 +1,7 @@
+# Persönliches und Erzeugtes gehört nicht ins öffentliche Repository
+*spielstand*.json
+data/
+_site/
+__pycache__/
+.DS_Store
+.claude/

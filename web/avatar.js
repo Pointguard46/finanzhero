@@ -1,0 +1,505 @@
+"use strict";
+/* Avatar als 3D-Figur im Anime-Stil. Eigenes kleines WebGL-Programm ohne Bibliothek:
+   1. Formen (Gitter, Schläuche, Kugeln)  2. Figur  3. Gesicht und Stoff als Textur  4. Darstellung
+   Maße: Füße bei y = 0, Kopfmitte bei y = KOPF, Blickrichtung +z. */
+const HAUT = ["#fbe0cd", "#f0c4a0", "#d99f74", "#b57a4e", "#85532f", "#5b3721"];
+const HAAR = ["#23222d", "#5d3a28", "#b5562c", "#f2c53d", "#3f6fd0", "#e9ebf5", "#ef6fa5", "#c92f3c", "#2f8f5b", "#7a55c7", "#f07a24", "#7fd9b8", "#1c2a66", "#9be04a"];
+const SPITZEN = [null, "#f2c53d", "#d8263a", "#f4f5fb", "#2f8f5b", "#8a4fd0", "#17141c", "#f07a24", "#3f6fd0"]; // Farbe der Haarspitzen, null = keine
+const AUGEN = ["#7a4a22", "#2f7fd6", "#2f9e63", "#d8263a", "#8a4fd0", "#e0a21b", "#ff2fb4", "#7fe6ff"];
+const STOFF = ["#2f5fc4", "#d8452f", "#2f8f5b", "#6b46b8", "#30343f", "#e58fb0"];
+const KOPF = 9.5, KINN = 8.5, GROSS = 1.12; // der Kopf wird nach dem Bauen ab dem Kinn um GROSS vergrößert
+
+/* ---------- 1. Formen ---------- */
+const v3 = { add: (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], kreuz: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], norm: (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; } };
+const rgb = (f) => [1, 3, 5].map((i) => parseInt(f.slice(i, i + 2), 16) / 255);
+const mischfarbe = (a, b, t) => "#" + rgb(a).map((x, i) => Math.round((x + (rgb(b)[i] - x) * t) * 255).toString(16).padStart(2, "0")).join("");
+const wuerfel = (n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
+// Glatte Kurve durch Stützwerte (Catmull-Rom), t von 0 bis 1
+function kurve(p, t) {
+  const x = Math.min(.99999, Math.max(0, t)) * (p.length - 1), i = Math.floor(x), f = x - i, g = (k) => p[Math.min(p.length - 1, Math.max(0, k))], [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)];
+  return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f));
+}
+class Netz {
+  constructor() { this.v = []; this.i = []; }
+  // Geschlossenes Gitter: nu Punkte im Kreis, nv Ringe. Arten: 0 schlicht, 1 Gesicht, 2 Oberkörper, 3 Haar
+  gitter(nu, nv, fn, farbe, art = 0, { normale, schwung = 0, beule, deckel = true } = {}) {
+    const P = [], I = [], c = rgb(farbe);
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) P.push(fn(i / nu, j / (nv - 1)));
+    for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu; i++) { const a = j * nu + i, b = j * nu + (i + 1) % nu, d = a + nu, e = b + nu; I.push(a, b, d, b, e, d); }
+    // Deckel an beiden Enden
+    if (deckel) for (const j of [0, nv - 1]) { const m = [0, 0, 0]; for (let i = 0; i < nu; i++) P[j * nu + i].forEach((x, k) => { m[k] += x / nu; }); const z = P.push(m) - 1; for (let i = 0; i < nu; i++) { const a = j * nu + i, b = j * nu + (i + 1) % nu; j ? I.push(a, b, z) : I.push(b, a, z); } }
+    let vol = 0; const mitte = P[0];
+    for (let k = 0; k < I.length; k += 3) vol += v3.dot(v3.sub(P[I[k]], mitte), v3.kreuz(v3.sub(P[I[k + 1]], mitte), v3.sub(P[I[k + 2]], mitte)));
+    if (vol < 0) for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]];
+    const N = P.map(() => [0, 0, 0]);
+    for (let k = 0; k < I.length; k += 3) { const [a, b, d] = [I[k], I[k + 1], I[k + 2]], n = v3.kreuz(v3.sub(P[b], P[a]), v3.sub(P[d], P[a])); for (const q of [a, b, d]) N[q] = v3.add(N[q], n); }
+    const start = this.v.length / 11;
+    P.forEach((p, k) => {
+      let n = v3.norm(N[k]); if (normale) n = v3.norm(normale(p, n)); if (beule) p = beule(p);
+      const s = typeof schwung === "function" ? schwung(p) : schwung;
+      this.v.push(...p, ...n, ...c, art, s);
+    });
+    for (const k of I) this.i.push(start + k);
+  }
+  // Schlauch entlang einer Kurve. radien: [[rx, rz], …], oben = Richtung, in die rz zeigt
+  schlauch(punkte, radien, farbe, { art = 0, nu = 14, nv = 18, oben, ...rest } = {}) {
+    const ringe = [];
+    for (let j = 0; j < nv; j++) {
+      const t = j / (nv - 1), p = kurve(punkte, t), T = v3.norm(v3.sub(kurve(punkte, Math.min(1, t + .01)), kurve(punkte, Math.max(0, t - .01))));
+      const o = oben ? (typeof oben === "function" ? oben(p) : oben) : Math.abs(T[2]) > .8 ? [0, 1, 0] : [0, 0, 1], B = v3.norm(v3.kreuz(T, o));
+      ringe.push([p, B, v3.norm(v3.kreuz(B, T)), kurve(radien, t)]);
+    }
+    this.gitter(nu, nv, (u, t) => { const [p, B, N, r] = ringe[Math.round(t * (nv - 1))], w = u * Math.PI * 2; return v3.add(v3.add(p, B, Math.cos(w) * Math.max(0, r[0])), N, Math.sin(w) * Math.max(0, r[1])); }, farbe, art, rest);
+  }
+  kugel([x, y, z], [a, b, c], farbe, art = 0, n = 18, rest) { this.gitter(n, n, (u, t) => { const w = u * Math.PI * 2, q = (.002 + t * .996) * Math.PI; return [x + Math.cos(w) * Math.sin(q) * a, y + Math.cos(q) * b, z + Math.sin(w) * Math.sin(q) * c]; }, farbe, art, rest); }
+  // Geschlossener Reif, z. B. Brillenrand
+  reif(fn, r, farbe, n = 40) { this.gitter(8, n + 1, (u, t) => { const p = fn(t), q = fn(t + .01), T = v3.norm(v3.sub(q, p)), B = v3.norm(v3.kreuz(T, [0, .2, 1])), N = v3.kreuz(B, T), w = u * Math.PI * 2; return v3.add(v3.add(p, B, Math.cos(w) * r), N, Math.sin(w) * r); }, farbe); }
+}
+
+/* ---------- 2. Figur ---------- */
+// Kopfprofil: Höhe, halbe Breite, Tiefe vorn, Tiefe hinten
+const PROFIL = [[-.985, .02, .62, -.5], [-.95, .13, .7, -.3], [-.86, .3, .75, .0], [-.72, .5, .79, .34], [-.54, .67, .815, .62], [-.32, .775, .835, .84], [-.08, .825, .865, .93], [.2, .84, .885, .95], [.45, .81, .86, .9], [.68, .7, .76, .78], [.86, .5, .56, .57], [.97, .24, .27, .28], [1, .01, .01, .01]];
+function kopfpunkt(grad, y, ab = 0) {
+  let k = 0; while (k < PROFIL.length - 2 && PROFIL[k + 1][0] < y) k++;
+  const f = Math.min(1, Math.max(0, (y - PROFIL[k][0]) / (PROFIL[k + 1][0] - PROFIL[k][0]))), q = kurve(PROFIL, (k + f) / (PROFIL.length - 1)), w = grad * Math.PI / 180, c = Math.cos(w), p = [Math.sin(w) * q[1], y, c * (c > 0 ? q[2] : q[3])];
+  return ab ? v3.add(p, v3.norm([p[0], p[1] * .9, p[2]]), ab) : p;
+}
+const amKopf = (p) => [p[0], p[1] + KOPF, p[2]];
+const vomKopf = (p) => v3.norm([p[0], p[1] - KOPF + .1, p[2] + .05]);
+
+function baueHaare(m, art, f, rnd) {
+  const weich = { normale: (p, n) => v3.add(v3.norm(n), vomKopf(p), .9) };
+  // Strähne: Punkte relativ zum Kopf, vorn spitz
+  const lock = (pkt, breit, dick = .12, { schwung = .5, stumpf = 0 } = {}) => m.schlauch(pkt.map(amKopf), [[breit * .55, dick * .6], [breit, dick], [breit * .92, dick], [breit * .6, dick * .7], [breit * stumpf, .005]], f, { art: 3, nu: 8, nv: 12, oben: vomKopf, schwung: (p) => schwung * Math.max(0, Math.hypot(p[0], p[1] - KOPF, p[2]) - 1), ...weich });
+  // Haaransatz: eine Kappe, deren Rand je Richtung verschieden tief sitzt
+  const kappe = (dicke, vorn = .56, hinten = -.5, farbe = f) => m.gitter(64, 22, (u, t) => {
+    const g = u * 360, c = (Math.cos(u * Math.PI * 2) + 1) / 2, seite = Math.abs(Math.sin(u * Math.PI * 2)), rand = hinten + (vorn - hinten) * Math.pow(c, .75) - seite * .05, w = t * Math.PI / 2, y = 1 - (1 - rand) * (1 - Math.cos(w)) * 1;
+    return amKopf(kopfpunkt(g, Math.min(.999, y), dicke * (t > .93 ? (1 - t) / .07 * 1.1 - .1 : 1)));
+  }, farbe, 3, { normale: (p, n) => v3.add(n, vomKopf(p), 1) });
+  const pony = (n, von, bis, tief, breit, kraus = .14, scheitel = 0) => { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : .5, g = von + (bis - von) * t, e = tief + (rnd() - .5) * kraus * 2 + Math.abs(t - .5) * -.25, z = (g - scheitel) * .16, h = (i % 2) * .07; lock([kopfpunkt(scheitel + (g - scheitel) * .5, .93, .02), kopfpunkt(g * .86, .72, .17 + h), kopfpunkt(g, .42, .2 + h), kopfpunkt(g + z, e, .1 + h)], breit * (.9 + rnd() * .3), .1); } };
+  switch (art) {
+    case 0: { // Stachelig
+      kappe(.1); const stachel = (g, y, l, b, hoch) => { const p = kopfpunkt(g, y, -.12), r = v3.norm([p[0], p[1] * .7 + hoch, p[2]]), s = v3.add(p, r, l * .55); lock([p, v3.add(p, r, l * .25), v3.add(s, [0, -.02, 0]), v3.add(v3.add(p, r, l), [0, .12 * l, -.1 * l])], b, b * .62, { schwung: .25 }); };
+      for (let i = 0; i < 9; i++) stachel(100 + i * 20, -.2 + (i % 2) * .1, .5 + rnd() * .18, .24, -.35);
+      for (const g of [-1, 1]) lock([kopfpunkt(g * 72, .5, .05), kopfpunkt(g * 80, .15, .16), kopfpunkt(g * 78, -.42, .1)], .17, .09);
+      for (let i = 0; i < 11; i++) stachel(52 + i * 25.6, .28 + (i % 2) * .08, .82 + rnd() * .25, .3, .3);
+      for (let i = 0; i < 9; i++) stachel(20 + i * 40, .68, .95 + rnd() * .3, .32, .7);
+      for (let i = 0; i < 4; i++) stachel(45 + i * 90, .92, 1.05 + rnd() * .2, .3, 1);
+      pony(7, -62, 62, .12, .2, .12); break; }
+    case 1: // Lang
+      kappe(.12, .58, -.6); for (let i = 0; i < 15; i++) { const g = 78 + i * 14.6, s = Math.sin(g * Math.PI / 180), c = Math.cos(g * Math.PI / 180), e = -2.35 - rnd() * .45; lock([kopfpunkt(g, .75, .06), kopfpunkt(g, .1, .16), [s * .98, -.9, c * .95 - .08], [s * 1.02, -1.7, c * .72 - .42], [s * .95, e, c * .6 - .5]], .3, .13, { schwung: .5 }); }
+      for (const a of [-1, 1]) { lock([kopfpunkt(a * 20, .92, .02), kopfpunkt(a * 52, .5, .16), kopfpunkt(a * 66, -.2, .14), [a * .86, -1.05, .42], [a * .78, -1.8, .5]], .2, .1); lock([kopfpunkt(a * 40, .9, .02), kopfpunkt(a * 74, .4, .14), kopfpunkt(a * 80, -.3, .14), [a * .98, -1.1, .18], [a * .95, -2, .25]], .24, .1); }
+      pony(6, -48, 48, .16, .19, .1, 8); break;
+    case 2: { // Locken
+      kappe(.12, .6, -.45); const ball = (g, y, r, ab) => m.kugel(amKopf(kopfpunkt(g, y, ab)), [r, r * .92, r], f, 3, 12, { normale: (p, n) => v3.add(n, vomKopf(p), .35), schwung: .05 });
+      [[-.3, 12, 74, 286], [0, 13, 64, 296], [.3, 14, 50, 310], [.6, 15, 0, 336], [.82, 10, 0, 324], [.97, 4, 0, 270]].forEach(([y, n, von, bis]) => { for (let i = 0; i < n; i++) {
+        const g = von + (bis - von) * i / (n - 1) + rnd() * 9, q = kopfpunkt(g, Math.min(.99, y + rnd() * .12), .17 + rnd() * .12), N = v3.norm(q), B = v3.norm(v3.kreuz([.2, 1, .1], N)), T = v3.kreuz(N, B), w0 = rnd() * 6.3, dr = rnd() > .5 ? 1 : -1; if (i % 2) ball(g + 8, y, .2, .1);
+        m.schlauch(Array.from({ length: 9 }, (_, k) => { const w = w0 + dr * k * .85, R = .22 - k * .017; return amKopf(v3.add(v3.add(v3.add(q, B, Math.cos(w) * R), T, Math.sin(w) * R), N, k * .022)); }), [[.04, .04], [.11, .11], [.115, .115], [.09, .09], [.01, .01]], f, { art: 3, nu: 8, nv: 22, ...weich }); } });
+      for (let i = 0; i < 7; i++) { const g = -54 + i * 18, p = kopfpunkt(g, .56, .2); m.schlauch(Array.from({ length: 9 }, (_, k) => { const w = k * .95 + i, r = .13 - k * .006; return amKopf([p[0] + Math.cos(w) * r, p[1] - k * .045 + .08, p[2] + Math.sin(w) * r * .8]); }), [[.05, .05], [.1, .1], [.1, .1], [.08, .08], [.01, .01]], f, { art: 3, nu: 8, nv: 26, ...weich }); } break; }
+    case 3: return null; // Rasiert: wird vom Aufrufer als dünner Schatten ergänzt
+    case 4: // Dutt
+      kappe(.1, .6, -.5); m.kugel(amKopf([0, 1.22, -.42]), [.46, .42, .46], f, 3, 22); m.reif((t) => amKopf([Math.cos(t * 6.283) * .3, .93 + Math.sin(t * 6.283) * .12, -.34 + Math.sin(t * 6.283) * .28]), .07, "#d8452f");
+      for (let i = 0; i < 5; i++) { const w = i * 1.25; lock([[Math.cos(w) * .1, 1.5, -.42 + Math.sin(w) * .1], [Math.cos(w + .6) * .42, 1.42, -.42 + Math.sin(w + .6) * .42], [Math.cos(w + 1.3) * .5, 1.18, -.42 + Math.sin(w + 1.3) * .5], [Math.cos(w + 2.2) * .42, .98, -.42 + Math.sin(w + 2.2) * .42]], .15, .08, { schwung: 0 }); }
+      for (const a of [-1, 1]) { lock([kopfpunkt(a * 14, .9, .04), kopfpunkt(a * 46, .55, .15), kopfpunkt(a * 64, 0, .13), kopfpunkt(a * 68, -.75, .16)], .15, .08); lock([kopfpunkt(a * 5, .9, .04), kopfpunkt(a * 25, .62, .17), kopfpunkt(a * 44, .22, .14)], .2, .09); }
+      lock([kopfpunkt(150, -.35, .05), kopfpunkt(152, -.7, .25), [.4, -1.15, -.75]], .12, .07); lock([kopfpunkt(205, -.35, .05), kopfpunkt(204, -.7, .25), [-.35, -1.1, -.75]], .12, .07); break;
+    case 5: { // Kopftuch: Ring um das Gesicht, der sich nach hinten um den Kopf schließt
+      const r = [[.9, .62, .79, -.06, .62], [.9, .74, .87, -.08, .76], [.62, .93, .99, -.06, .9], [.1, 1.03, 1.09, -.06, 1], [-.5, .97, 1.05, -.06, .95], [-.9, .68, .78, 0, .7], [-1.1, .03, .03, .05, .03]];
+      m.gitter(56, 30, (u, t) => { const q = kurve(r, t), w = u * Math.PI * 2, s = Math.sin(w), c = Math.cos(w), x = c * q[1], y = q[3] + s * (s > 0 ? q[2] : q[2] * 1.08), n = Math.abs(s) * .34 * (t < .25 ? 1 - t * 2 : .5); return amKopf([x, y, q[0] * 1 - n + (t === 0 ? -.12 : 0)]); }, f, 0);
+      for (const [y, a, b, h, v] of [[-1.02, .62, .58, .2, .12], [-1.2, .82, .72, .24, -.1], [-1.42, 1, .8, .24, .08]]) m.schlauch(Array.from({ length: 17 }, (_, i) => { const w = i / 16 * 6.283; return amKopf([Math.sin(w) * a, y + Math.cos(w) * v - .04, -Math.cos(w) * b + .02]); }), [[h, h], [h * 1.1, h]], f, { nu: 12, nv: 44, oben: [0, 1, 0] });
+      m.schlauch([[.45, -1.2, .62], [.62, -1.7, .72], [.55, -2.5, .72]].map(amKopf), [[.2, .08], [.34, .09], [.4, .05]], f, { oben: [0, 0, 1] }); break; }
+    case 6: // Zurückgekämmt
+      kappe(.12, .6, -.5); for (const [n, b, h, l] of [[11, 82, .5, 1], [9, 64, .72, 1.1], [7, 44, .9, 1.15]]) for (let i = 0; i < n; i++) { const g = -b + 2 * b * i / (n - 1), s = Math.sin(g * Math.PI / 180), q = Math.abs(s), j = (i % 2) * .08; lock([kopfpunkt(g, h, .02), kopfpunkt(g * .95, Math.min(.97, h + .24), .26 + j), [s * .95, 1.38 + (h - .5) * .5 - q * .6, -.15], [s * 1.12, 1.62 + (h - .5) * .7 - q * .85 + j + rnd() * .16, -.85 * l - rnd() * .25]], .25, .15, { schwung: .2 }); }
+      for (const [y, n, l] of [[.45, 9, .5], [.2, 9, .48], [-.04, 8, .46]]) for (let i = 0; i < n; i++) { const g = 106 + i * 148 / (n - 1), z = (180 - g) * .1; lock([kopfpunkt(g, y, .04), kopfpunkt(g + z, y - l * .3, .17), kopfpunkt(g + z * 2, y - l * .7, .17), kopfpunkt(g + z * 2.6, y - l - rnd() * .08, .1)], .2, .09, { schwung: .1 }); }
+      lock([kopfpunkt(4, .62, .05), kopfpunkt(10, .72, .34), kopfpunkt(17, .42, .3), kopfpunkt(13, .08, .16)], .09, .06); break;
+    case 8: { // Wilde Mähne: lange Zacken nach oben, hinten und zur Seite, gezackter Pony
+      kappe(.12, .58, -.55);
+      const zacke = (g, y, l, b, hoch, hinten = 0) => { const p = kopfpunkt(g, y, -.1), r = v3.norm([p[0] * 1.15, p[1] * .6 + hoch, p[2] - hinten]); lock([p, v3.add(p, r, l * .3), v3.add(p, r, l * .62), v3.add(v3.add(p, r, l), [0, .1 * l * hoch, 0])], b, b * .55, { schwung: .35 }); };
+      for (let i = 0; i < 12; i++) zacke(95 + i * 15, -.35 + (i % 2) * .12, 1 + rnd() * .35, .3, -.1, .3);
+      for (let i = 0; i < 12; i++) zacke(60 + i * 20, .25 + (i % 2) * .1, 1.1 + rnd() * .35, .34, .45, .25);
+      for (let i = 0; i < 9; i++) zacke(15 + i * 37, .7, 1.15 + rnd() * .4, .34, .9, .35);
+      for (let i = 0; i < 4; i++) zacke(40 + i * 90, .95, 1.05 + rnd() * .3, .32, 1.2);
+      for (const g of [-1, 1]) lock([kopfpunkt(g * 74, .5, .05), kopfpunkt(g * 84, .1, .18), kopfpunkt(g * 80, -.55, .12)], .2, .1);
+      for (let i = 0; i < 7; i++) { const g = -60 + i * 20, e = .05 + (i % 2) * .14 + rnd() * .06; lock([kopfpunkt(g * .5, .93, .02), kopfpunkt(g * .85, .7, .18), kopfpunkt(g, .4, .22), kopfpunkt(g * 1.08, e, .12)], .22, .1, { schwung: .3 }); }
+      break; }
+    case 9: // Glatt, mit langen Strähnen im Gesicht
+      kappe(.12, .6, -.6);
+      for (let i = 0; i < 15; i++) { const g = 70 + i * 15.7, s = Math.sin(g * Math.PI / 180), c = Math.cos(g * Math.PI / 180), e = -1.05 - rnd() * .25; lock([kopfpunkt(g, .78, .06), kopfpunkt(g, .2, .2), [s * 1, -.45, c * .98 - .05], [s * .92, e, c * .85 - .15]], .3, .13, { stumpf: .05 }); }
+      for (const a of [-1, 1]) lock([kopfpunkt(a * 30, .9, .03), kopfpunkt(a * 58, .45, .18), kopfpunkt(a * 68, -.2, .16), [a * .8, -.95, .55]], .2, .1);
+      for (const [g, e, b] of [[-52, -.3, .2], [-36, .02, .18], [-14, -.2, .19], [2, -.38, .17], [16, -.16, .19], [36, .0, .18], [52, -.28, .2]]) lock([kopfpunkt(g * .3, .95, .02), kopfpunkt(g * .7, .75, .17), kopfpunkt(g, .4, .22), kopfpunkt(g * 1.05, .05, .2), kopfpunkt(g * 1.1, e, .12)], b, .09, { schwung: .3 });
+      break;
+    case 10: { // Flamme: steil nach oben und hinten gestylt
+      kappe(.12, .6, -.5);
+      for (const [n, b, h, l] of [[9, 70, .55, 1.3], [7, 50, .75, 1.5], [5, 30, .9, 1.6]]) for (let i = 0; i < n; i++) { const g = -b + 2 * b * i / (n - 1), s = Math.sin(g * Math.PI / 180), j = rnd() * .25; lock([kopfpunkt(g, h, .02), kopfpunkt(g * .9, Math.min(.97, h + .2), .25), [s * .9, 1.45 + (h - .5) * .6, -.05], [s * 1.05, 1.9 + (h - .5) * .9 + j, -.6 * l]], .27, .14, { schwung: .3 }); }
+      for (let i = 0; i < 7; i++) { const g = 125 + i * 18.3, p = kopfpunkt(g, .4, -.05), r = v3.norm([p[0] * .5, 1, p[2] * .7]); lock([p, v3.add(p, r, .4), v3.add(p, r, .8), v3.add(p, [p[0] * .25, 1.05 + rnd() * .35, p[2] * .45 - .15])], .26, .13, { schwung: .3 }); }
+      for (let i = 0; i < 9; i++) { const g = 100 + i * 20, p = kopfpunkt(g, -.1, .02); lock([p, kopfpunkt(g, -.45, .16), kopfpunkt(g * .98 + 3.6, -.75, .1)], .22, .1, { schwung: .2 }); } // kurzer Nacken
+      for (const g of [-1, 1]) lock([kopfpunkt(g * 76, .45, .05), kopfpunkt(g * 84, .05, .16), kopfpunkt(g * 80, -.5, .1)], .17, .09);
+      lock([kopfpunkt(-6, .62, .05), kopfpunkt(-10, .66, .32), kopfpunkt(-16, .3, .3), kopfpunkt(-12, -.05, .15)], .1, .06);
+      break; }
+    default: // Bob mit Pony
+      kappe(.12, .6, -.55); for (let i = 0; i < 15; i++) { const g = 66 + i * 16.3, e = g > 120 && g < 240 ? -.95 : -.88; lock([kopfpunkt(g, .8, .06), kopfpunkt(g, .3, .22), kopfpunkt(g, -.2, .26), [Math.sin(g * Math.PI / 180) * .98, e * .75, Math.cos(g * Math.PI / 180) * .98], [Math.sin(g * Math.PI / 180) * .8, e - rnd() * .12, Math.cos(g * Math.PI / 180) * .8]], .28, .13, { stumpf: .12 }); }
+      pony(9, -62, 62, .13, .2, .08, -6);
+  }
+}
+
+// Haarspitzen: je weiter eine Stelle vom Kopf absteht, desto mehr nimmt sie die Spitzenfarbe an
+function faerbeSpitzen(m, ab, farbe) {
+  if (!farbe) return; const c = rgb(farbe), d = [];
+  for (let i = ab; i < m.v.length; i += 11) d.push(m.v[i + 9] % 10 === 3 ? Math.hypot(m.v[i], m.v[i + 1] - KOPF, m.v[i + 2]) : 0);
+  const max = Math.max(...d), unten = Math.max(1, max - .75);
+  d.forEach((x, k) => { if (!x) return; const i = ab + k * 11, t = Math.min(1, Math.max(0, (x - unten) / (max - unten))), w = t * t * (3 - 2 * t); for (let j = 0; j < 3; j++) m.v[i + 6 + j] += (c[j] - m.v[i + 6 + j]) * w; });
+}
+
+function vergroessere(m, fn) { const ab = m.v.length; fn(); for (let i = ab; i < m.v.length; i += 11) { m.v[i] *= GROSS; m.v[i + 1] = KINN + (m.v[i + 1] - KINN) * GROSS; m.v[i + 2] *= GROSS; } }
+
+// Outfit 5 gehört den Monstern: Spieler-Outfits ab der Auswahl 5 liegen eins dahinter
+const outfitNr = (a) => !a.wesen && a.outfit >= 5 ? a.outfit + 1 : a.outfit;
+// Gelenk eines Punktes steckt in den Zehnern der Art: 1 rechter Arm, 2 linker Arm, 3 rechtes Bein, 4 linkes Bein
+function gelenk(m, ab, nr, wahl) { for (let i = ab; i < m.v.length; i += 11) if (!wahl || wahl(m.v[i], m.v[i + 1])) m.v[i + 9] = m.v[i + 9] % 10 + 10 * (nr || (m.v[i] < 0 ? 1 : 2)); }
+function baueFigur(a) {
+  const m = new Netz(), z = a.wesen || {}, rnd = wuerfel(911 + a.frisur * 31), haut = z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], farbe = STOFF[a.farbe || 0], o = outfitNr(a), anzug = "#262b3d";
+  const [oben, hose, schuh, sohle] = z.kleid || [[farbe, "#3a4256", "#f2f2f2", farbe], ["#f5f6fa", "#3a4256", "#6a4630", "#2a2322"], [farbe, "#2c3040", "#4a3225", "#221c1a"], [anzug, anzug, "#17181f", "#0e0e12"], ["#1d2130", "#1d2130", "#17181f", "#e3ad1d"], null,
+    [farbe, "#1b1d27", "#17181f", "#0e0e12"], [farbe, "#2b2f3c", "#3a2a22", "#1a1412"], [mischfarbe(farbe, "#0a0612", .55), "#1d1830", "#17181f", "#d9b23a"]][o];
+  const kopfteil = (fn) => vergroessere(m, fn), dabei = a.items || {};
+  // Kopf, Ohren, Haare, Hals
+  const nase = (p) => { const y = p[1] - KOPF; return p[2] > .3 ? [p[0], p[1], p[2] + .1 * Math.exp(-(p[0] ** 2) / .0045 - (y + .37) ** 2 / (y > -.37 ? .02 : .004))] : p; };
+  kopfteil(() => {
+  m.gitter(88, 60, (u, t) => amKopf(kopfpunkt(u * 360, -.985 + t * 1.985)), haut, 1, { beule: nase, normale: (p, n) => v3.add(v3.norm([p[0] * 1.15, (p[1] - KOPF) * .55 + .1, p[2] * 1.05]), n, .45) });
+  if (z.ohren === "spitz") for (const s of [-1, 1]) m.schlauch([[s * .8, -.16, .02], [s * 1.02, -.04, -.08], [s * 1.42, .3, -.32]].map(amKopf), [[.2, .08], [.2, .07], [.004, .004]], haut, { nu: 12, oben: [0, 0, 1] });
+  else if (a.frisur !== 5 && z.ohren !== "keine") for (const s of [-1, 1]) { m.kugel(amKopf([s * .87, -.14, -.06]), [.1, .24, .16], haut); m.kugel(amKopf([s * .93, -.12, -.02]), [.05, .15, .08], mischfarbe(haut, "#a03c28", .35), 0, 12); }
+  if (a.frisur === 3) z.haut || m.gitter(64, 22, (u, t) => { const c = (Math.cos(u * Math.PI * 2) + 1) / 2, rand = -.35 + .93 * Math.pow(c, .7); return amKopf(kopfpunkt(u * 360, Math.min(.999, 1 - (1 - rand) * (1 - Math.cos(t * Math.PI / 2))), .018 - (t === 1 ? .04 : 0))); }, mischfarbe(haut, haar, .6), 0, { normale: (p) => vomKopf(p) });
+  else { const abHaar = m.v.length; baueHaare(m, a.frisur, haar, rnd); faerbeSpitzen(m, abHaar, !a.wesen && a.frisur !== 5 && SPITZEN[a.spitzen || 0]); }
+  if (z.haar2) { const c = rgb(z.haar2); for (let i = 0; i < m.v.length; i += 11) if (m.v[i + 9] === 3 && m.v[i] > .02) for (let k = 0; k < 3; k++) m.v[i + 6 + k] = c[k]; }
+  if (z.kopf) baueTeile(m, z.kopf, z, KOPFTEILE, z.hell || mischfarbe(haut, "#ffffff", .3));
+  });
+  const abKoerper = m.v.length;
+  m.schlauch([[0, 7.75, -.12], [0, 8.2, -.1], [0, 8.75, -.02], [0, 9.1, 0]], [[.42, .4], [.31, .31], [.3, .31], [.3, .3]], mischfarbe(haut, "#8a3b3b", .16), { nu: 20 });
+  // Oberkörper
+  const weit = o === 0 ? 1.07 : 1, duenn = z.duenn || 1, saum = z.saum || (o === 0 ? 4.95 : o === 1 ? 4.85 : o === 7 ? 4.75 : 4.35);
+  const rumpf = [[saum, 1.02, .7], [saum + .25, 1.03, .71], [5.5, .92, .62], [6.1, .84, .56], [6.8, .98, .61], [7.3, 1.1, .62], [7.66, 1.05, .54], [7.95, .86, .46], [8.12, .46, .4], [8.2, .36, .35]];
+  m.gitter(48, 40, (u, t) => { const q = kurve(rumpf, t), w = u * Math.PI * 2; return [Math.sin(w) * q[1] * weit, q[0], Math.cos(w) * q[2] * weit - .04]; }, oben, 2);
+  if (o === 0) m.gitter(40, 8, (u, t) => { const w = u * Math.PI * 2, r = [.9, 1.04, 1.06, 1.06, 1.06, 1.06, 1.04, .9][Math.round(t * 7)]; return [Math.sin(w) * 1.05 * r, 4.82 + t * .34, Math.cos(w) * .7 * r - .04]; }, mischfarbe(farbe, "#000000", .25));
+  // Arme und Hände
+  for (const s of [-1, 1]) {
+    const abArm = m.v.length, tasche = s > 0 && o !== 4 && !z.offen, k = o === 4 ? .88 : 1, dunkler = o === 0 ? mischfarbe(farbe, "#000000", .25) : o === 1 ? "#dfe3ee" : o === 5 ? z.aufschlag || z.hand || mischfarbe(oben, "#000000", .3) : o === 6 ? mischfarbe(oben, "#000000", .3) : o === 7 ? "#1b1d27" : o === 8 ? "#d9b23a" : "#ffffff", hautHand = z.hand || haut, drohend = z.offen && !dabei.hand;
+    // Schulter, Ellbogen, Handgelenk: eine Hand in der Tasche, die andere locker
+    const arm = tasche ? [[.8, 7.6, -.04], [1.14, 7.34, -.06], [1.46, 6.72, -.22], [1.68, 6.08, -.34], [1.46, 5.6, -.02], [1.14, 5.2, .24]] : drohend ? [[.8, 7.6, -.04], [1.16, 7.36, -.04], [1.56, 6.75, -.14], [1.86, 6.1, -.12], [1.98, 5.5, .2], [2.04, 5.02, .56]] : [[.8, 7.6, -.04], [1.14, 7.34, -.04], [1.4, 6.7, -.12], [1.56, 6.05, -.16], [1.64, 5.45, .04], [1.66, 4.95, .24]];
+    const A = arm.map(([x, y, z]) => [s * x * k, y, z]), w = A[5], d = v3.norm(v3.sub(w, A[4]));
+    m.schlauch(A, [[.28, .26], [.36, .36], [.32, .33], [.3, .31], [.28, .28], [.26, .26]].map((r) => r.map((x) => x * weit * duenn * (z.arm || 1))), z.aermel || (o === 7 ? "#1b1d27" : oben), { nu: 18, nv: 30 });
+    m.schlauch([v3.add(w, d, -.14), v3.add(w, d, .1)], [[.29, .29], [.28, .28]].map((r) => r.map((x) => x * duenn * (z.arm || 1))), dunkler, { nu: 18, nv: 4 });
+    if (tasche) { gelenk(m, abArm, 2); m.schlauch([w, v3.add(w, d, .3), [.72, 4.75, .3]], [[.2, .2], [.2, .2], [.1, .1]], hautHand, { nu: 12 }); gelenk(m, abArm, 2); continue; }
+    const p = (l, q, f = 0) => [w[0] + f, w[1] - l, w[2] + l * .12 - q];
+    m.schlauch([p(-.05, 0), p(.3, 0), p(.62, .0), p(.72, 0)], [[.14, .16], [.14, .21], [.13, .24], [.09, .2]], hautHand, { nu: 14, oben: [0, 0, 1] });
+    for (let i = 0; i < 4; i++) { const q = -.2 + i * .13, l = [.38, .46, .43, .34][i], b = -s * .1; m.schlauch(dabei.hand ? [p(.58, q, s * .06), p(.82, q, s * .02), p(.84, q, -s * .2), p(.6, q, -s * .22)] : [p(.6, q), p(.62 + l * .5, q * .97, b * -.2), p(.62 + l, q * .9, b), p(.65 + l, q * .9, b * 1.2)], [[.07, .07], [.07, .07], [.055, .055], [.01, .01]], hautHand, { nu: 8, nv: 10 }); if (z.krallen && !dabei.hand) m.schlauch([p(.5 + l, q * .9, b * .9), p(.7 + l, q * .92, b * 1.1), p(.98 + l, q * 1.05, b * .3)], [[.07, .07], [.062, .062], [.003, .003]], z.krallen, { nu: 8, nv: 8 }); }
+    m.schlauch([p(.2, -.14), p(.4, -.32), p(.62, -.36), p(.67, -.36)], [[.085, .085], [.08, .08], [.065, .065], [.01, .01]], hautHand, { nu: 8, nv: 10 });
+    gelenk(m, abArm, s < 0 ? 1 : 2);
+  }
+  // Beine und Schuhe
+  if (!z.schwebt) for (const s of [-1, 1]) {
+    const abBein = m.v.length;
+    m.schlauch([[s * .44, 5.2, -.04], [s * .52, 4.5, -.03], [s * .66, 3.5, .05], [s * .78, 2.75, .08], [s * .92, 1.6, -.04], [s * 1.02, .62, -.06], [s * 1.03, .42, -.05]], [[.42, .46], [.47, .54], [.43, .46], [.35, .38], [.35, .38], [.31, .35], [.32, .36]].map((r) => r.map((x) => x * duenn)), hose, { nu: 22, nv: 34 });
+    m.gitter(26, 12, (u, t) => { const w = u * Math.PI * 2, z = Math.cos(w), b = 1 - t * t * .75; return [s * (1.05 + (z > 0 ? z * .24 : 0)) + Math.sin(w) * .33 * (z > 0 ? 1 - z * .12 : 1) * Math.sqrt(b), .16 + t * .5, .16 + z * (z > 0 ? .78 * Math.pow(b, .8) : .48 * Math.sqrt(b)) - t * .12]; }, schuh);
+    m.gitter(26, 4, (u, t) => { const w = u * Math.PI * 2, z = Math.cos(w); return [s * (1.05 + (z > 0 ? z * .24 : 0)) + Math.sin(w) * .36, t * .18, .16 + z * (z > 0 ? .83 : .52)]; }, sohle);
+    gelenk(m, abBein, s < 0 ? 3 : 4);
+  }
+  // Ausstattung je Outfit
+  if (o === 0) { // Kapuze und Bänder
+    m.schlauch([[-.1, 7.72, .56], [-.5, 7.98, .42], [-.74, 8.2, -.1], [-.5, 8.3, -.55], [0, 8.32, -.7], [.5, 8.3, -.55], [.74, 8.2, -.1], [.5, 7.98, .42], [.1, 7.72, .56]], [[.1, .1], [.2, .17], [.25, .22], [.27, .25], [.28, .26], [.27, .25], [.25, .22], [.2, .17], [.1, .1]], farbe, { nu: 14, nv: 44, oben: [0, 1, 0] });
+    m.kugel([0, 7.75, -.68], [.68, .62, .3], farbe);
+    for (const s of [-1, 1]) { m.schlauch([[s * .2, 7.72, .62], [s * .23, 7.3, .7], [s * .21, 6.95, .7]], [[.03, .03], [.03, .03]], "#ffffff", { nu: 8 }); m.kugel([s * .21, 6.9, .7], [.045, .08, .045], "#dfe3ee", 0, 10); }
+  } else if (o < 5) { // Kragen
+    const k = o === 1 || o === 2 ? "#ffffff" : "#f5f6fa";
+    for (const s of [-1, 1]) m.schlauch([[0, 8.42, -.46], [s * .34, 8.38, -.3], [s * .44, 8.3, .05], [s * .3, 8.12, .38], [s * .16, 7.92, .52]], [[.15, .035], [.15, .035], [.15, .035], [.16, .035], [.02, .02]], k, { nu: 10, nv: 22, oben: (p) => [p[0], .5, p[2] + .05] });
+  }
+  if (o === 4) { // Umhang mit hohem Kragen
+    if (!dabei.ruecken) stoffbahn(m, UMHANG, 60, 8, "#f2c53d", wehen);
+    stoffbahn(m, [[7.95, .7, .58, 138], [8.4, .82, .72, 128], [8.85, 1.06, .98, 112], [9.05, 1.16, 1.08, 104]], 40, 0, "#f7d766", 0);
+    for (const s of [-1, 1]) m.kugel([s * .62, 7.86, .5], [.14, .14, .08], "#d8452f");
+    m.schlauch([[-.6, 7.84, .56], [0, 7.62, .72], [.6, 7.84, .56]], [[.035, .035], [.035, .035]], "#a87700", { nu: 8 });
+  }
+  if (o === 6 || o === 8) stoffbahn(m, [[7.95, .7, .58, 138], [8.4, .82, .72, 128], [8.85, 1, .9, 112], [9, 1.08, .98, 104]], 40, 0, o === 8 ? "#d9b23a" : mischfarbe(oben, "#000000", .15), 0); // hoher Stehkragen
+  if (o === 6) stoffbahn(m, [[5.3, 1.05, .72, 165], [4.7, 1.16, .82, 163], [3.7, 1.34, .98, 160], [2.4, 1.5, 1.14, 156]], 44, 3, oben, (p) => Math.max(0, (5 - p[1]) * .1)); // Mantelschöße
+  if (o === 7) for (const s of [-1, 1]) m.kugel([s * .95, 7.62, -.03], [.42, .2, .4], mischfarbe(oben, "#000000", .2)); // Schulterpolster
+  if (o === 8) { m.kugel([0, 7.8, .48], [.17, .13, .1], "#f5f6fa"); m.kugel([0, 7.58, .53], [.13, .14, .08], "#f5f6fa"); for (const s of [-1, 1]) m.kugel([s * .98, 7.64, -.02], [.38, .12, .32], "#d9b23a"); } // Halstuch, goldene Schulterstücke
+  if (a.extra === 6) { // Schal mit wehenden Enden
+    m.schlauch(Array.from({ length: 17 }, (_, i) => { const w = i / 16 * 6.283; return [Math.sin(w) * .5, 8.0 + Math.cos(w) * .05, Math.cos(w) * .46 - .02]; }), [[.15, .13], [.15, .13]], "#c8202f", { nu: 12, nv: 44, oben: [0, 1, 0] });
+    for (const [x, e] of [[.18, 5.8], [-.08, 6.3]]) m.schlauch([[x, 7.92, -.42], [x + .2, 7.4, -.72], [x + .4, (7.4 + e) / 2, -1], [x + .5, e, -1.2]], [[.2, .05], [.21, .05], [.21, .05], [.17, .04]], "#c8202f", { oben: [0, 0, 1], schwung: (p) => Math.max(0, (8 - p[1]) * .25) });
+  }
+  if (a.wesen) {
+    const teile = (z.koerper || []).filter(([n]) => !(dabei.ruecken && (n === "umhang" || n === "fluegel")));
+    baueTeile(m, teile.filter(([n]) => n !== "fluegel" && !AM_ARM.includes(n)), z, KOERPERTEILE);
+    const abTeil = m.v.length; baueTeile(m, teile.filter(([n]) => AM_ARM.includes(n)), z, KOERPERTEILE); gelenk(m, abTeil, 0, (x, y) => Math.abs(x) > 1.45 && y > 3.6 && y < 6.6);
+    if (z.muskel) for (let i = abKoerper; i < m.v.length; i += 11) { const q = Math.min(1, Math.max(0, (m.v[i + 1] - 4.7) / 1.8)), f = 1 + (z.muskel - 1) * q * q * (3 - 2 * q); m.v[i] *= f; m.v[i + 2] *= 1 + (f - 1) * .7; }
+    baueTeile(m, teile.filter(([n]) => n === "fluegel"), z, KOERPERTEILE);
+  }
+  // Accessoires
+  kopfteil(() => {
+  if (a.stein != null && STEINE[a.stein]) baueStein(m, STEINE[a.stein].farbe, [0, 7, 8, 9].includes(a.frisur) ? .1 : 0);
+  if (a.extra === 4) { // Stirnband mit Metallplatte, darauf ein Y
+    const hoch = (g) => .34 + .1 * (1 - Math.cos(g * Math.PI / 180)) / 2; // hinten etwas höher
+    const ab = a.frisur === 3 ? .04 : a.frisur === 5 ? .12 : .26; // auf Glatze und Kopftuch enger anliegend
+    m.gitter(72, 4, (u, t) => amKopf(kopfpunkt(u * 360, hoch(u * 360) + t * .17, ab)), "#262b3d", 0, { deckel: false });
+    schale(m, -28, 28, (q) => .3 + q * q * .03, (q) => .55 - q * q * .03, ab + .04, "#c9ccd6", { art: 4 });
+    for (const p of [[[-11, .51], [0, .43]], [[11, .51], [0, .43]], [[0, .43], [0, .33]]]) m.schlauch(p.map(([g, y]) => amKopf(kopfpunkt(g, y, ab + .09))), [[.022, .022], [.022, .022]], "#4a4f60", { nu: 6, nv: 4 });
+    for (const s of [-1, 1]) m.schlauch([kopfpunkt(180 + s * 8, .5, ab), [s * .14, .36, -1.2], [s * .3, .02, -1.4], [s * .38, -.38, -1.5]].map(amKopf), [[.09, .02], [.08, .02], [.07, .02]], "#262b3d", { oben: [1, 0, 0], schwung: () => .6 });
+  }
+  if (a.extra === 5 && !dabei.gesicht) { // Augenklappe mit schrägem Band
+    schale(m, 10, 46, (q) => -.33 + q * q * .1, (q) => .02 - q * q * .1, .05, "#17141c");
+    m.reif((t) => { t = Math.min(1, Math.max(0, t)); const g = 46 + t * 326, k = Math.max(0, Math.sin(t * Math.PI)); return amKopf(kopfpunkt(g, -.06 + .62 * Math.pow(k, .6), .06 + .1 * k)); }, .025, "#17141c");
+  }
+  if (a.extra === 1 && !dabei.gesicht) {
+    for (const s of [-1, 1]) { m.reif((t) => { const w = t * 6.283, c = Math.cos(w), q = Math.sin(w), x = s * .37 + Math.sign(c) * Math.abs(c) ** .6 * .27; return amKopf([x, -.17 + Math.sign(q) * Math.abs(q) ** .6 * .2, 1.0 - x * x * .3]); }, .013, "#1a1c26"); m.schlauch([[s * .64, -.1, .88], [s * .86, -.08, .5], [s * .93, -.06, 0]].map(amKopf), [[.011, .011], [.011, .011]], "#1a1c26", { nu: 8 }); }
+    m.schlauch([[-.1, -.12, 1], [0, -.09, 1.03], [.1, -.12, 1]].map(amKopf), [[.011, .011], [.011, .011]], "#1a1c26", { nu: 8 });
+  }
+  if (a.extra === 2 && !dabei.kopf) {
+    m.schlauch(Array.from({ length: 13 }, (_, i) => { const w = Math.PI * i / 12; return amKopf([Math.cos(w) * 1.14, -.05 + Math.sin(w) * 1.34, -.06]); }), [[.09, .06], [.12, .07], [.09, .06]], "#262b3d", { nu: 10, nv: 40, oben: (p) => [p[0], p[1] - KOPF, 0] });
+    for (const s of [-1, 1]) for (const [x, b, r, f] of [[1.02, .13, .36, "#262b3d"], [1.15, .06, .25, "#d8452f"]]) m.gitter(28, 8, (u, t) => { const w = u * 6.283, q = r * [.75, .95, 1, 1, 1, 1, .95, .75][Math.round(t * 7)]; return amKopf([s * (x + (t - .5) * 2 * b), -.12 + Math.sin(w) * q, -.04 + Math.cos(w) * q]); }, f);
+  }
+  if (a.extra === 3 && !dabei.kopf) {
+    const y0 = [0, 6, 8, 10].includes(a.frisur) ? 1.12 : .86, z0 = -.1;
+    m.gitter(80, 8, (u, t) => { const innen = t > .5, k = innen ? (1 - t) * 2 : t * 2, w = u * 6.283, zack = .2 + .42 * Math.pow(Math.abs(Math.cos(w * 2.5)), 1.5), r = (innen ? .66 : .72) + k * .08; return amKopf([Math.sin(w) * r, y0 + k * zack, z0 + Math.cos(w) * r]); }, "#ffd23b");
+    for (let i = 0; i < 5; i++) { const w = (i / 5 + 0) * 6.283, p = [Math.sin(w), Math.cos(w)]; m.kugel(amKopf([p[0] * .8, y0 + .68, z0 + p[1] * .8]), [.075, .075, .075], "#fff3b0", 0, 10); m.kugel(amKopf([p[0] * .76, y0 + .16, z0 + p[1] * .76]), [.07, .09, .07], i % 2 ? "#2f7fd6" : "#d8263a", 0, 10); }
+  }
+  });
+  for (const [platz, id] of Object.entries(dabei)) { const ab = m.v.length; baueGegenstand(m, id, a); if (platz === "hand") gelenk(m, ab, 1); }
+  return m;
+}
+
+// Spitzovaler, facettierter Stein mitten auf der Stirn, leicht in die Haut gesetzt
+// vor: Abstand zur Haut, damit ein Pony den Stein nicht verdeckt
+function baueStein(m, farbe, vor = 0) {
+  const W = .1, H = .19, y0 = .27, zf = (x, y) => kopfpunkt(0, y0 + y)[2] - x * x * .55 + vor;
+  const umriss = (w) => { const s = Math.sin(w); return [W * s * Math.abs(s) ** .8, H * Math.cos(w)]; };
+  m.gitter(28, 3, (u, t) => { const [x, y] = umriss(u * 6.2832), k = 1.2 - t * .2; return amKopf([x * k, y0 + y * k, zf(x * k, y * k) + .004 + t * .022]); }, mischfarbe(farbe, "#1a0f14", .55));
+  m.gitter(12, 4, (u, t) => { const r = Math.round(t * 3), [x, y] = umriss(u * 6.2832), k = [1, .74, .38, 0][r]; return amKopf([x * k, y0 + y * k, zf(x * k, y * k) + [.022, .075, .1, .106][r]]); }, farbe, 4);
+  m.kugel(amKopf([-.028, y0 + .07, zf(0, .07) + .1]), [.014, .028, .008], "#ffffff", 4, 8);
+}
+
+// Gesichtszeichen auf der Textur: x nach rechts, y nach oben, Augen bei (±.375, -.16), Mund bei y = -.63
+function maleZeichen(a, { g, strich, fuell }, haut) {
+  const art = a.zeichen || 0, auge = AUGEN[a.augen || 0];
+  if (art === 1) { const f = mischfarbe(haut, "#8a3040", .45); strich([[.18, .34], [.44, -.04], [.6, -.44]], .03, f); for (const t of [.2, .48, .76]) { const x = .18 + .42 * t, y = .34 - .78 * t; strich([[x - .07, y - .035], [x + .07, y + .035]], .013, f); } } // Narbe über dem Auge
+  if (art === 2) for (const s of [-1, 1]) for (const k of [0, 1]) strich([[s * (.3 + k * .04), -.36 - k * .08], [s * (.62 + k * .04), -.29 - k * .08]], .032 - k * .006, "#c8202f"); // Kriegsbemalung
+  if (art === 3) fuell(Array.from({ length: 10 }, (_, i) => { const w = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .04 : .1; return [-.47 + Math.cos(w) * r, -.42 + Math.sin(w) * r]; }), mischfarbe(auge, "#1a0f2a", .35)); // Stern auf der Wange
+  if (art === 4) for (const s of [-1, 1]) { const f = mischfarbe(haut, "#2a1a14", .7); strich([[s * .12, .8], [s * .2, .6], [s * .15, .48], [s * .28, .34], [s * .23, .22]], .016, f); strich([[s * .2, .6], [s * .32, .64]], .011, f); strich([[s * .62, .04], [s * .67, -.1], [s * .6, -.24], [s * .67, -.38]], .016, f); strich([[s * .6, -.24], [s * .5, -.3]], .011, f); } // Risse wie Stein
+  if (art === 5) { // dunkle Halbmaske mit roten Streifen und schwarzer Augenhöhle
+    fuell([[.03, .82], [.45, .78], [.8, .46], [.87, -.1], [.74, -.42], [.32, -.5], [.11, -.43], [.04, -.3]], "#f1ece2");
+    g.beginPath(); g.ellipse(.39, -.15, .25, .17, -.15, 0, 7); g.fillStyle = "#17141c"; g.fill();
+    for (const [x0, y0, x1, y1] of [[.22, .76, .3, .14], [.5, .7, .62, .14], [.8, .3, .7, -.36]]) strich([[x0, y0], [x1, y1]], .05, "#b3122a");
+    strich([[.03, .82], [.04, -.3], [.11, -.43], [.32, -.5], [.74, -.42]], .02, "#17141c");
+  }
+}
+
+/* ---------- 3. Texturen: Gesicht (offen, geschlossen) und Oberkörper (vorn, hinten) ---------- */
+function maleTextur(a) {
+  const c = document.createElement("canvas"); c.width = c.height = 2048; const g = c.getContext("2d");
+  const z = a.wesen || {}, haut = z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], dunkel = "#1c1620", blick = a.blick || 0, schatten = mischfarbe(haut, "#7a2f3a", .3);
+  const weg = (pkt) => { g.beginPath(); pkt.forEach((p, i) => i ? (p.length === 2 ? g.lineTo(...p) : p.length === 4 ? g.quadraticCurveTo(...p) : g.bezierCurveTo(...p)) : g.moveTo(...p)); };
+  const strich = (pkt, w, f) => { weg(pkt); g.lineWidth = w; g.strokeStyle = f; g.lineCap = g.lineJoin = "round"; g.stroke(); }, fuell = (pkt, f) => { weg(pkt); g.closePath(); g.fillStyle = f; g.fill(); }, werkzeug = { g, strich, fuell };
+  // Augenform: innere Ecke links, äußere rechts (wird gespiegelt)
+  const F = [{ o: [[-.2, -.05], [-.14, .1, .06, .15, .24, .05]], u: [.17, -.13, -.06, -.17, -.2, -.05], h: .15, braue: [[-.21, .17], [0, .27, .29, .3], [0, .34, -.21, .23]] },
+    { o: [[-.21, -.06], [-.1, .03, .08, .16, .24, .07]], u: [.16, -.13, -.06, -.16, -.21, -.06], h: .145, braue: [[-.23, .1], [0, .24, .3, .28], [0, .31, -.23, .165]] },
+    { o: [[-.21, -.04], [-.12, .06, .08, .1, .24, .04]], u: [.15, -.12, -.06, -.15, -.21, -.04], h: .14, braue: [[-.2, .2], [0, .25, .28, .235], [0, .29, -.2, .235]] }][blick];
+  for (const zu of [0, 1]) {
+    g.save(); g.beginPath(); g.rect(zu * 1024, 0, 1024, 1024); g.clip(); g.setTransform(512, 0, 0, -512, zu * 1024 + 512, 512);
+    if (a.frisur !== 3) { const tief = [0, 1, 7, 8, 9, 10].includes(a.frisur) ? .12 : .4, v = g.createLinearGradient(0, .66, 0, tief); v.addColorStop(0, schatten); v.addColorStop(.75, schatten + "cc"); v.addColorStop(1, schatten + "00"); g.fillStyle = v; g.fillRect(-1, tief, 2, 1 - tief); } // Schatten der Haare
+    if (a.wesen) maleWesenUnten(z, werkzeug); else maleZeichen(a, werkzeug, haut);
+    const glut = !a.wesen && a.augenart === 1, rune = !a.wesen && a.augenart === 2;
+    for (const s of [-1, 1]) {
+      const aug = (s > 0 && (z.auge2 || (!a.wesen && a.augenart === 3 && AUGEN[((a.augen || 0) + 4) % AUGEN.length]))) || z.auge || AUGEN[a.augen || 0];
+      if (z.augenlos) continue;
+      g.save(); g.scale(s, 1); g.translate(.375, -.16); g.scale(1.1, 1.14);
+      if (!a.wesen) strich([[.06, -.29], [.13, -.27, .19, -.22]], .007, schatten + "66"); // Wangenknochen statt Rouge
+      if (zu) { strich([[-.19, -.06], [0, -.16, .21, -.05]], .035, dunkel); strich([[.19, -.06], [.25, -.05]], .022, dunkel); }
+      else {
+        if (glut || rune) { g.save(); g.scale(1.6, 1); const r = g.createRadialGradient(0, 0, .1, 0, 0, .2); r.addColorStop(0, aug + "99"); r.addColorStop(1, aug + "00"); g.fillStyle = r; g.fillRect(-.3, -.3, .6, .6); g.restore(); } // Leuchten um das Auge
+        g.save(); weg([F.o[0], F.o[1], F.u]); g.closePath(); g.fillStyle = z.leer ? aug : z.augapfel || "#fff"; g.fill(); g.clip();
+        if (!z.leer) {
+        const v = g.createLinearGradient(0, .16, 0, -.17); v.addColorStop(0, glut ? mischfarbe(aug, "#ffffff", .1) : mischfarbe(aug, "#0a0612", .72)); v.addColorStop(.5, glut ? mischfarbe(aug, "#ffffff", .3) : aug); v.addColorStop(1, mischfarbe(aug, "#ffffff", glut ? .85 : .5));
+        g.beginPath(); g.ellipse(0, -.01, .122, F.h, 0, 0, 7); g.fillStyle = v; g.fill(); g.lineWidth = .018; g.strokeStyle = mischfarbe(aug, "#0a0612", .8); g.stroke();
+        if (rune) { const hell = mischfarbe(aug, "#ffffff", .65); g.beginPath(); g.ellipse(0, -.005, .075, F.h * .6, 0, 0, 7); g.lineWidth = .02; g.strokeStyle = hell; g.stroke(); g.beginPath(); g.ellipse(0, -.005, .045, F.h * .3, 0, 0, 7); g.fillStyle = "#0a0612"; g.fill(); fuell([[0, .1], [.02, .018], [.07, 0], [.02, -.018], [0, -.1], [-.02, -.018], [-.07, 0], [-.02, .018]], hell); } // Rune statt Pupille
+        else { g.beginPath(); g.ellipse(0, -.005, z.schlitz ? .02 : glut ? .03 : .05, F.h * (z.schlitz ? .85 : glut ? .36 : .46), 0, 0, 7); g.fillStyle = "#0a0612"; g.fill(); }
+        g.beginPath(); g.ellipse(0, -F.h * .62, .07, F.h * .22, 0, 0, 7); g.fillStyle = mischfarbe(aug, "#ffffff", .65) + "aa"; g.fill();
+        if (!a.wesen) { g.beginPath(); g.ellipse(0, -.005, .085, F.h * .72, 0, 0, 7); g.lineWidth = .012; g.strokeStyle = mischfarbe(aug, "#ffffff", .45); g.stroke(); } } // leuchtender Ring in der Iris
+        g.translate(0, -.05); strich([F.o[0], F.o[1]], .075, "#2a1a3855"); g.restore(); // Lidschatten auf dem Augapfel
+        g.beginPath(); g.ellipse(-.045 * s, .052, .034, .042, 0, 0, 7); g.fillStyle = "#fff"; if (!z.leer) g.fill(); g.beginPath(); g.ellipse(.05 * s, -.075, .018, .02, 0, 0, 7); if (!z.leer) g.fill();
+        if (glut) { strich([[.2, .06], [.36, .12, .6, .1]], .035, aug + "cc"); strich([[.2, .06], [.36, .12, .58, .1]], .012, "#ffffff"); } // Lichtspur aus dem Augenwinkel
+        strich([F.o[0], F.o[1]], a.wesen ? .036 : .05, dunkel); fuell(a.wesen ? [[.1, .1], [.2, .1, .3, .1 - blick * .01], [.25, .04, .2, .02]] : [[.08, .12], [.24, .1, .36, .13], [.26, .03, .2, .02]], dunkel); // Wimpern, beim Helden scharf nach außen gezogen
+        strich([[.18, -.04], [.12, -.135, -.02, -.15]], .011, dunkel); strich([[-.12, F.o[1][3] + .035], [.04, F.o[1][3] + .075, .22, .13]], .01, schatten);
+      }
+      fuell(F.braue, mischfarbe(haar, "#120c14", .5)); g.restore();
+    }
+    if (a.wesen && maleWesenOben(z, werkzeug, zu)) { g.restore(); continue; }
+    fuell([[.005, -.3], [.05, -.4], [-.03, -.41]], schatten); strich([[-.03, -.415], [.01, -.425, .045, -.405]], .01, mischfarbe(schatten, "#3a1420", .5)); // Nase
+    strich([[[-.13, -.63], [.02, -.645, .15, -.585]], [[-.14, -.63], [0, -.6, .14, -.635]], [[-.14, -.625], [.02, -.64, .16, -.59]]][blick], .017, "#5a1f28"); strich([[-.04, -.7], [0, -.708, .05, -.7]], .01, schatten); // Mund
+    g.restore();
+  }
+  // Oberkörper: x von -1.5 bis 1.5, y von 4.2 bis 8.4
+  const o = outfitNr(a), farbe = [STOFF[a.farbe || 0], "#f5f6fa", STOFF[a.farbe || 0], "#262b3d", "#1d2130", "#262b3d", STOFF[a.farbe || 0], STOFF[a.farbe || 0], mischfarbe(STOFF[a.farbe || 0], "#0a0612", .55)][o], naht = mischfarbe(farbe, "#0a0612", .45);
+  for (const hinten of [0, 1]) {
+    g.save(); g.beginPath(); g.rect(hinten * 1024, 1024, 1024, 1024); g.clip(); g.setTransform(1024 / 3, 0, 0, -1024 / 4.2, hinten * 1024 + 512, 1024 + 8.4 * 1024 / 4.2);
+    if (o === 5) maleWesenStoff(z, werkzeug, hinten);
+    else if (hinten) { if (o) strich([[0, 4.2], [0, o === 1 ? 4.2 : 5.2]], .025, naht); }
+    else if (o === 0) { strich([[-.55, 5.25], [-.68, 5.7], [-.42, 6.1], [.42, 6.1], [.68, 5.7], [.55, 5.25]], .03, naht); }
+    else if (o === 6) { // offener Mantel über dunklem Hemd, Gürtel
+      fuell([[-.46, 8.4], [.46, 8.4], [.2, 4.2], [-.2, 4.2]], "#1b1d27"); for (const s of [-1, 1]) strich([[s * .46, 8.4], [s * .84, 7.9], [s * .66, 7.2], [s * .3, 6.3], [s * .2, 4.2]], .035, naht);
+      fuell([[-1.5, 5.08], [1.5, 5.08], [1.5, 4.82], [-1.5, 4.82]], "#2a2027"); fuell([[-.13, 5.12], [.13, 5.12], [.13, 4.78], [-.13, 4.78]], "#d9b23a"); }
+    else if (o === 7) { // Weste mit gekreuzten Riemen
+      fuell([[-.34, 8.4], [.34, 8.4], [.06, 6.5], [-.06, 6.5]], "#1b1d27"); for (const s of [-1, 1]) strich([[s * .34, 8.4], [s * .06, 6.5], [s * .06, 4.2]], .03, naht);
+      strich([[-.95, 7.9], [.85, 4.9]], .13, "#3a2a22"); strich([[.95, 7.9], [-.85, 4.9]], .13, "#3a2a22"); g.beginPath(); g.ellipse(0, 6.4, .13, .13, 0, 0, 7); g.fillStyle = "#d9b23a"; g.fill(); }
+    else if (o === 8) { // dunkler Rock mit Goldborten, weißem Halstuch und rotem Stein
+      const gold = "#d9b23a"; fuell([[-.2, 8.35], [.2, 8.35], [.1, 7.4], [0, 7.2], [-.1, 7.4]], "#f5f6fa");
+      for (const s of [-1, 1]) { strich([[s * .22, 8.4], [s * .14, 7.3], [s * .14, 4.2]], .05, gold); strich([[s * .55, 7.75], [s * 1.1, 7.35]], .03, gold); }
+      strich([[-1.5, 4.5], [1.5, 4.5]], .06, gold); g.beginPath(); g.ellipse(0, 7.05, .09, .11, 0, 0, 7); g.fillStyle = "#c8202f"; g.fill(); g.lineWidth = .02; g.strokeStyle = gold; g.stroke(); }
+    else if (o === 1) { strich([[0, 8.2], [0, 4.2]], .025, "#b9c0d4"); for (let y = 7.5; y > 5; y -= .55) { g.beginPath(); g.ellipse(.07, y, .035, .035, 0, 0, 7); g.fillStyle = "#8b93aa"; g.fill(); } strich([[.36, 7], [.36, 6.65], [.55, 6.55], [.74, 6.65], [.74, 7], [.36, 7]], .02, "#b9c0d4"); }
+    else {
+      fuell([[-.42, 8.4], [.42, 8.4], [.04, 6], [-.04, 6]], "#ffffff"); strich([[0, 8.2], [0, 6]], .018, "#c3c9da");
+      if (o > 2) { const k = o === 3 ? "#c23b3b" : "#e3ad1d"; fuell([[-.12, 7.98], [.12, 7.98], [.07, 7.75], [-.07, 7.75]], k); fuell([[-.07, 7.75], [.07, 7.75], [.15, 6.35], [0, 6.05], [-.15, 6.35]], k); strich([[-.07, 7.75], [.07, 7.75]], .02, mischfarbe(k, "#000000", .4)); }
+      for (const s of [-1, 1]) { fuell([[s * .42, 8.4], [s * .78, 7.95], [s * .72, 7.5], [s * .56, 7.46], [s * .6, 7.3], [s * .03, 6]], mischfarbe(farbe, "#ffffff", .1)); strich([[s * .42, 8.4], [s * .78, 7.95], [s * .72, 7.5], [s * .56, 7.46], [s * .6, 7.3], [s * .03, 6], [s * .42, 8.2]], .025, naht); strich([[s * .4, 5.3], [s * .8, 5.36]], .05, naht); }
+      strich([[0, 6], [.05, 5.2], [.2, 4.2]], .03, naht); for (const y of [5.85, 5.4]) { g.beginPath(); g.ellipse(.1, y, .05, .05, 0, 0, 7); g.fillStyle = naht; g.fill(); }
+      if (o === 3) fuell([[.55, 6.95], [.6, 7.12], [.7, 7], [.78, 7.1], [.84, 6.93]], "#ffffff");
+    }
+    g.restore();
+  }
+  return c;
+}
+
+/* ---------- 4. Darstellung: eine gemeinsame WebGL-Fläche, deren Bild auf normale Zeichenflächen kopiert wird ---------- */
+const buehne3d = (() => {
+  let gl, P, flaeche3d, kaputt = false; const lager = new Map(), lebend = new Set(); let laeuft = false;
+  const VS = `#version 300 es
+  layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec3 c; layout(location=3) in vec2 art;
+  uniform vec4 cam; uniform vec2 dreh; uniform float seiten, linie, zeit; uniform vec4 pose; out vec3 vn, vr, vp, vc; flat out float va;
+  void dreh_x(inout vec3 q, inout vec3 e, vec2 m, float w){ float c=cos(w), s=sin(w); vec2 v=q.yz-m; q.yz=m+vec2(v.x*c+v.y*s,v.y*c-v.x*s); e.yz=vec2(e.y*c+e.z*s,e.z*c-e.y*s); }
+  void main(){ vec3 q=p, e=n; float s=art.y, bo=floor(art.x/10.+.01); if(s<-.5){ float k=zeit*.6; mat2 o=mat2(cos(k),-sin(k),sin(k),cos(k)); q.xz=o*q.xz; e.xz=o*e.xz; q.y+=sin(zeit*1.3+p.y*3.)*.08; s=0.; } q.y+=sin(zeit*1.9)*.035*smoothstep(4.5,7.8,p.y); q.xz+=vec2(sin(zeit*1.5+p.y*.9),cos(zeit*1.2+p.y))*s*.07; q+=e*linie;
+    if(bo>2.5) dreh_x(q,e,vec2(4.9,0.),bo<3.5?pose.w:-pose.w); else if(bo>.5) dreh_x(q,e,vec2(7.45,-.04),bo<1.5?pose.x:pose.y);
+    if(bo<2.5) dreh_x(q,e,vec2(4.7,0.),-pose.z*(bo>.5?1.:smoothstep(4.4,7.,p.y)));
+    mat2 r=mat2(dreh.x,-dreh.y,dreh.y,dreh.x); q.xz=r*q.xz; vec3 m=e; m.xz=r*m.xz; vn=n; vr=m; vp=p; vc=c; va=art.x-bo*10.;
+    float w=cam.z-q.z; gl_Position=vec4((q.x-cam.x)*cam.w/seiten,(q.y-cam.y)*cam.w,w*1.6667-26.6667,w); }`;
+  const FS = `#version 300 es
+  precision highp float; in vec3 vn, vr, vp, vc; flat in float va; uniform sampler2D tex; uniform float linie, lid, zeit; out vec4 f;
+  void main(){ if(va>3.5){ if(linie>0.){ f=vec4(vc*.55,1.); return; } float k=dot(normalize(vr),normalize(vec3(-.4,.5,.8))); f=vec4(min(vc*(1.+.1*sin(zeit*3.+vp.y*2.))+smoothstep(.75,.8,k)*.3,1.)*mix(.86,1.,step(0.,k)),1.); return; } if(linie>0.){ f=vec4(vc*.22+vec3(.02,.01,.04),1.); return; }
+    vec3 n=normalize(vr), l=normalize(vec3(-.5,.62,.75)), c=vc; float d=dot(n,l);
+    if(va>.5&&va<1.5&&vp.z>.1){ vec4 t=texture(tex,vec2((vp.x/${GROSS}+1.)*.25+lid*.5,(1.-((vp.y-${KINN.toFixed(1)})/${GROSS}-${(KOPF - KINN).toFixed(1)}))*.25)); c=mix(c,t.rgb,t.a); }
+    if(va>1.5&&va<2.5){ float h=vn.z<0.?1.:0.; vec4 t=texture(tex,vec2(clamp((vp.x+1.5)/3.,.002,.998)*.5+h*.5,.5+clamp((8.4-vp.y)/4.2,.002,.998)*.5)); c=mix(c,t.rgb,t.a); }
+    float hell=smoothstep(.02,.06,d-(va>.5&&va<1.5?.06:.12)), tief=smoothstep(-.42,-.38,d);
+    vec3 s=mix(c*vec3(.36,.31,.5),c*vec3(.64,.56,.72),tief); vec3 o=mix(s,c,hell);
+    if(va>2.5){ float w=atan(vp.x,vp.z), b=.1-abs(vn.y-.5)+.07*sin(w*23.)+.04*sin(w*51.); o=mix(o,min(vec3(1.),c*1.35+.22),smoothstep(0.,.03,b)*hell*.8); o=mix(o,min(vec3(1.),c*1.15+.06),smoothstep(.72,.78,d)*.6); }
+    float rand=smoothstep(.62,.7,1.-max(n.z,0.))*smoothstep(.1,.5,n.x); o+=rand*.26*(.35+c); f=vec4(min(o,1.),1.); }`;
+  function start() {
+    flaeche3d = document.createElement("canvas"); gl = flaeche3d.getContext("webgl2", { antialias: true, alpha: true, preserveDrawingBuffer: true }); if (!gl) { kaputt = true; return; }
+    const bau = (art, q) => { const x = gl.createShader(art); gl.shaderSource(x, q); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+    P = gl.createProgram(); gl.attachShader(P, bau(gl.VERTEX_SHADER, VS)); gl.attachShader(P, bau(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
+    P.u = Object.fromEntries(["cam", "dreh", "seiten", "linie", "zeit", "lid", "pose"].map((k) => [k, gl.getUniformLocation(P, k)])); gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
+    flaeche3d.addEventListener("webglcontextlost", () => { lager.clear(); gl = null; });
+  }
+  const leer = document.createElement("canvas"); leer.width = leer.height = 2;
+  function figur(a) {
+    const key = JSON.stringify([a.haut, a.frisur, a.haar, a.augen || 0, a.blick || 0, a.outfit, a.farbe || 0, a.extra, a.items || 0, a.nur || 0, a.wesen || 0, a.stein ?? -1, a.spitzen || 0, a.augenart || 0, a.zeichen || 0]); if (lager.has(key)) return lager.get(key);
+    if (lager.size > 14) { const [k, x] = lager.entries().next().value; gl.deleteVertexArray(x.vao); x.puffer.forEach((b) => gl.deleteBuffer(b)); gl.deleteTexture(x.tex); lager.delete(k); }
+    const m = a.nur ? baueEinzeln(a.nur) : baueFigur(a), vao = gl.createVertexArray(), puffer = [gl.createBuffer(), gl.createBuffer()], tex = gl.createTexture(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, puffer[0]); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, puffer[1]); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(m.i), gl.STATIC_DRAW);
+    [[3, 0], [3, 12], [3, 24], [2, 36]].forEach(([n, ab], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, ab); });
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a.nur ? leer : maleTextur(a)); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const x = { vao, puffer, tex, n: m.i.length, hoehe: m.hoehe }; lager.set(key, x); return x;
+  }
+  function male(ziel, a, { ganz, rahmen = 0, dreh = 0, zeit = 0, lid = 0, pose = [0, 0, 0, 0] }) {
+    if (!gl && !kaputt) start(); const g = ziel.getContext("2d"), w = ziel.width, h = ziel.height;
+    if (kaputt) { g.font = "28px sans-serif"; g.fillStyle = "#888"; g.textAlign = "center"; g.fillText(T("3D nicht verfügbar", "3D not available"), w / 2, h / 2); return; }
+    const x = figur(a); if (flaeche3d.width !== w || flaeche3d.height !== h) { flaeche3d.width = w; flaeche3d.height = h; }
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(x.vao); gl.bindTexture(gl.TEXTURE_2D, x.tex);
+    const ab = 24, gross = a.wesen || (a.items && (a.items.kopf || (ganz && a.items.ruecken))), hoehe = x.hoehe || rahmen || (ganz ? (gross ? 14 : 12.7) : gross ? 6.4 : 5.2); gl.uniform4f(P.u.cam, 0, x.hoehe ? 0 : rahmen ? rahmen / 2 - .45 : ganz ? (gross ? 6.55 : 5.95) : gross ? 10.1 : 9.55, ab, 2 * ab / hoehe); gl.uniform2f(P.u.dreh, Math.cos(dreh), Math.sin(dreh)); gl.uniform1f(P.u.seiten, w / h); gl.uniform1f(P.u.zeit, zeit); gl.uniform1f(P.u.lid, lid); gl.uniform4f(P.u.pose, ...pose);
+    gl.cullFace(gl.FRONT); gl.uniform1f(P.u.linie, x.hoehe ? x.hoehe * .0045 : ganz ? .033 : .025); gl.drawElements(gl.TRIANGLES, x.n, gl.UNSIGNED_INT, 0);
+    gl.cullFace(gl.BACK); gl.uniform1f(P.u.linie, 0); gl.drawElements(gl.TRIANGLES, x.n, gl.UNSIGNED_INT, 0);
+    g.clearRect(0, 0, w, h);
+    // Aura des Smaragds: weicher Schein entlang der Umrisse, der langsam pulsiert
+    const st = !a.nur && a.stein != null && STEINE[a.stein];
+    if (st) maleAura(g, flaeche3d, w, h, st, zeit);
+    g.drawImage(flaeche3d, 0, 0);
+    if (st) { g.save(); g.globalCompositeOperation = "source-atop"; g.globalAlpha = .12; g.fillStyle = st.aura; g.fillRect(0, 0, w, h); g.restore(); } // Licht der Aura auf der Figur
+  }
+  function schritt(ms) {
+    for (const b of lebend) { if (b.el.isConnected) { b.da = true; b.bild(ms / 1000); } else if (b.da || ms - (b.seit ??= ms) > 3000) lebend.delete(b); }
+    if (lebend.size) requestAnimationFrame(schritt); else laeuft = false;
+  }
+  return { male, belebe(b) { lebend.add(b); if (!laeuft) { laeuft = true; requestAnimationFrame(schritt); } } };
+})();
+
+// Aura eines Smaragds: lodernde Hülle, spitze Flammenzungen entlang der Umrisse und aufsteigende Funken.
+// Rechnet in verkleinerten Puffern, damit sie auch in jedem Bild einer Animation billig bleibt.
+const auraPuffer = {}, auraIds = new WeakMap(); let auraNr = 0;
+const ziel_id = (c) => { if (!auraIds.has(c)) auraIds.set(c, ++auraNr); return auraIds.get(c); };
+function maleAura(g, quelle, w, h, st, zeit) {
+  const P = auraPuffer, lw = Math.ceil(w / 4), lh = Math.ceil(h / 4), kw = Math.ceil(w / 8), kh = Math.ceil(h / 8);
+  const puffer = (n, a, b, opt) => { let c = P[n]; if (!c) { c = P[n] = document.createElement("canvas"); c.ctx = c.getContext("2d", opt); } if (c.width !== a || c.height !== b) { c.width = a; c.height = b; } else c.ctx.clearRect(0, 0, a, b); return c; };
+  const M = puffer("m", lw, lh), F = puffer("f", lw, lh), K = puffer("k", kw, kh, { willReadFrequently: true }), m = M.ctx, f = F.ctx, k = K.ctx;
+  const b = Math.min(w, h * .7), heiss = mischfarbe(st.aura, "#ffffff", .6), farbe = (c, a) => c + Math.round(a * 255).toString(16).padStart(2, "0");
+  const faerbe = (c) => { m.globalCompositeOperation = "source-in"; m.fillStyle = c; m.fillRect(0, 0, lw, lh); m.globalCompositeOperation = "source-over"; };
+  m.drawImage(quelle, 0, 0, lw, lh); faerbe(st.aura);
+  // Lodernde Hülle: die Silhouette mehrfach, von den Füßen aus nach oben gezogen und in Streifen verweht
+  const streifen = 16, bh = lh / streifen;
+  for (let i = 0; i < 7; i++) {
+    const sc = 1 + i * .07, hub = i * lh * .045; f.globalAlpha = .7 * (1 - i / 7);
+    for (let j = 0; j < streifen; j++) { const y = j * bh, dx = Math.sin(zeit * 7 + j * 1.1 + i * 1.9) * lw * .011 * (i + 1); f.drawImage(M, 0, y, lw, bh + 1, lw / 2 - lw * sc / 2 + dx, (y - lh) * sc + lh - hub, lw * sc, (bh + 1) * sc); }
+  }
+  g.save();
+  // Dunkler Rauch hinter allem, damit die Flammen bedrohlich wirken
+  g.filter = `brightness(.3) saturate(1.6) blur(${(b * .035).toFixed(1)}px)`; g.globalAlpha = .75; g.drawImage(F, -w * .06, -h * .07, w * 1.12, h * 1.07);
+  g.globalAlpha = 1; g.globalCompositeOperation = "lighter";
+  g.filter = `blur(${(b * .016).toFixed(1)}px)`; g.drawImage(F, 0, 0, w, h); g.filter = "none";
+  g.globalAlpha = .55; g.drawImage(F, 0, 0, w, h); // die vergrößerte Hülle ist schon weich genug
+  faerbe(heiss); g.globalAlpha = .85; g.drawImage(M, -w * .012, -h * .012, w * 1.024, h * 1.012); // heißer Rand dicht am Körper
+  g.globalAlpha = 1;
+  // Umriss in grober Auflösung: linker und rechter Rand je Zeile
+  // Auslesen kostet viel, deshalb nur etwa sechsmal pro Sekunde neu (der Umriss ändert sich kaum)
+  const schluessel = kw + "x" + kh + ":" + ziel_id(g.canvas);
+  if (P.schluessel !== schluessel || Math.abs(zeit - P.randZeit) > .16) {
+    k.drawImage(quelle, 0, 0, kw, kh); const d = k.getImageData(0, 0, kw, kh).data; P.rand = [];
+    for (let y = 0; y < kh; y += 2) { let l = -1, r = -1; for (let x = 0; x < kw; x++) if (d[(y * kw + x) * 4 + 3] > 60) { if (l < 0) l = x; r = x; } if (l >= 0) P.rand.push([l, y, -1], [r, y, 1]); }
+    P.schluessel = schluessel; P.randZeit = zeit;
+  }
+  const rand = P.rand;
+  if (rand.length) {
+    const sx = w / kw, sy = h / kh;
+    // Flammenzungen: zackig, nach oben und außen, jede lebt kurz und steigt dabei auf
+    for (let i = 0; i < 44; i++) {
+      const q = rand[Math.floor((i * .618034) % 1 * rand.length)], s = q[2], ph = (zeit * 1.5 + i * .377) % 1, oben = 1 - q[1] / kh, lang = b * (.1 + .16 * ((i * .73) % 1) + .14 * oben) * Math.sin(ph * Math.PI), breit = b * (.024 + .02 * ((i * .41) % 1));
+      if (lang < 2) continue;
+      const x = (q[0] + .5 + s * .5) * sx, y = (q[1] + .5) * sy - ph * lang * .6, dx = s * (.12 + .32 * ((i * .29) % 1) + .25 * (1 - oben)), n = Math.hypot(dx, 1), ux = dx / n, uy = -1 / n, px = -uy, py = ux, wedel = Math.sin(zeit * 9 + i) * breit * .8;
+      const pkt = (t, seite) => [x + ux * lang * t + px * breit * seite * (1 - t) + wedel * t * t, y + uy * lang * t + py * breit * seite * (1 - t)];
+      g.beginPath(); g.moveTo(...pkt(0, -1)); g.lineTo(...pkt(.35, -.2)); g.lineTo(...pkt(.5, -.9)); g.lineTo(...pkt(.72, -.1)); g.lineTo(...pkt(1, 0)); g.lineTo(...pkt(.6, .5)); g.lineTo(...pkt(.42, 1.1)); g.lineTo(...pkt(.2, .4)); g.lineTo(...pkt(0, 1)); g.closePath();
+      const v = g.createLinearGradient(x, y, ...pkt(1, 0)); v.addColorStop(0, farbe(heiss, .95)); v.addColorStop(.35, farbe(st.aura, .85)); v.addColorStop(1, farbe(st.aura, 0)); g.fillStyle = v; g.fill();
+    }
+    // Funken, die vom Körper aufsteigen
+    g.fillStyle = heiss;
+    for (let i = 0; i < 26; i++) { const q = rand[Math.floor((i * .381966 + .1) % 1 * rand.length)], p = (zeit * .6 + i * .137) % 1; g.globalAlpha = (1 - p) * .95; g.beginPath(); g.arc((q[0] + .5) * sx + q[2] * b * .03 + Math.sin(i * 5 + zeit * 4) * b * .025, (q[1] + .5) * sy - p * h * .32, b * .0065 * (1 - p * .6) + .8, 0, 7); g.fill(); }
+  }
+  // Zu den Bildrändern weich ausblenden, damit nirgends eine gerade Kante entsteht
+  g.globalAlpha = 1; g.globalCompositeOperation = "destination-in";
+  for (const [x1, y1] of [[w, 0], [0, h]]) { const v = g.createLinearGradient(0, 0, x1, y1); v.addColorStop(0, "#0000"); v.addColorStop(.12, "#000f"); v.addColorStop(x1 ? .88 : 1, "#000f"); v.addColorStop(1, x1 ? "#0000" : "#000f"); g.fillStyle = v; g.fillRect(0, 0, w, h); }
+  g.restore();
+}
+
+// ganz: ganze Figur statt Porträt, lebendig: atmet und blinzelt, drehbar: mit Maus, Finger oder Pfeiltasten
+let profilDrehung = -.35;
+function avatarBild(a, name, { ganz = false, rahmen = 0, pose, lebendig = false, drehbar = false, dreh = -.35, breite = ganz ? 720 : 400 } = {}) {
+  const el = h("canvas.avatar", { width: breite, height: Math.round(breite * (ganz ? 13 / 9 : 1.1)), role: "img", "aria-label": T("3D-Avatar von ", "3D avatar of ") + name + (drehbar ? T(", mit den Pfeiltasten drehbar", ", rotate with the arrow keys") : ""), tabindex: drehbar ? 0 : null });
+  const winkel = () => (drehbar ? profilDrehung : dreh), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bild = (t) => buehne3d.male(el, a, { ganz, rahmen, pose, dreh: winkel(), zeit: t, lid: t % 4.3 > 4.16 ? 1 : 0 });
+  bild(0);
+  if (lebendig && !ruhig) buehne3d.belebe({ el, bild });
+  if (drehbar) {
+    let x = null; const drehe = (d) => { profilDrehung += d; if (ruhig) bild(0); };
+    el.addEventListener("pointerdown", (e) => { x = e.clientX; el.setPointerCapture(e.pointerId); });
+    el.addEventListener("pointermove", (e) => { if (x === null) return; drehe((e.clientX - x) * .012); x = e.clientX; });
+    for (const k of ["pointerup", "pointercancel"]) el.addEventListener(k, () => { x = null; });
+    el.addEventListener("keydown", (e) => { const d = { ArrowLeft: -.2, ArrowRight: .2 }[e.key]; if (d) { e.preventDefault(); drehe(d); } });
+  }
+  return el;
+}
+
+// Gegenstand allein, für Inventar und Beute
+function gegenstandBild(id, { breite = 180, lebendig = false } = {}) {
+  const el = h("canvas.gegenstandbild", { width: breite, height: breite, "aria-hidden": "true" }), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, a = { nur: id };
+  const bild = (t) => buehne3d.male(el, a, { dreh: lebendig && !ruhig ? t * .9 - .4 : -.45, zeit: t }); bild(0);
+  if (lebendig && !ruhig) buehne3d.belebe({ el, bild }); return el;
+}
