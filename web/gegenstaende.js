@@ -1,12 +1,14 @@
 "use strict";
 /* Gegenstände: Daten und 3D-Formen. Jeder Platz am Körper fasst einen Gegenstand.
    boost: [[Skill, Punkte], …]. Doppelte Funde verbessern den Gegenstand bis Stufe 3 (+1 auf den ersten Skill je Stufe). */
-const PLAETZE = EN ? { kopf: "Head", gesicht: "Face", hals: "Neck", ruecken: "Back", hand: "Hand", aura: "Aura" } : { kopf: "Kopf", gesicht: "Gesicht", hals: "Hals", ruecken: "Rücken", hand: "Hand", aura: "Aura" };
+const PLAETZE = EN ? { kleidung: "Clothing", kopf: "Head", gesicht: "Face", hals: "Neck", ruecken: "Back", hand: "Hand", aura: "Aura" } : { kleidung: "Kleidung", kopf: "Kopf", gesicht: "Gesicht", hals: "Hals", ruecken: "Rücken", hand: "Hand", aura: "Aura" };
 const GEGENSTAND_EN = { stirnband: "Saver’s Headband", katzenohren: "Cat Ears", zylinder: "Little Top Hat", sonnenbrille: "Sunglasses", monokel: "Auditor’s Monocle", halstuch: "Face Mask Scarf",
   schal: "Red Scarf", goldkette: "Gold Chain", medaille: "Medal", rucksack: "Travel Backpack", umhang: "Travel Cloak", schriftrolle: "Great Scroll", holzschwert: "Wooden Sword", koffer: "Briefcase", stab: "Walking Staff",
   muenzen: "Orbiting Coins", wuerfel: "Orbiting Dice", blaetter: "Swirling Leaves", goldklinge: "Blade of the First Million", drachenschal: "Dragon Scarf", daemonenmaske: "Demon Mask", phoenixfluegel: "Phoenix Wings",
   zwillingsklingen: "Twin Blades", visier: "Visor of the Yield Curve", drachenhoerner: "Dragon Horns", flammenaura: "Flame Aura", drachenfluegel: "Dragon Wings", heiligenschein: "Halo of the Oracle", flammenkrone: "Flame Crown",
-  fuchsmaske: "Fox Mask", ewigekette: "Chain of Compound Interest", amulett: "Amulet of Foresight", sense: "Scythe of the Bear Market", zepter: "Sceptre of Capital", blitzaura: "Lightning Aura", sternenring: "Star Ring" };
+  fuchsmaske: "Fox Mask", ewigekette: "Chain of Compound Interest", amulett: "Amulet of Foresight", sense: "Scythe of the Bear Market", zepter: "Sceptre of Capital", blitzaura: "Lightning Aura", sternenring: "Star Ring",
+  hoodierot: "Red Hoodie", hoodieschwarz: "Night Trader’s Hoodie", hemd: "White Shirt", sakko: "Green Blazer", weste: "Battle Vest", mantel: "Long Coat", anzug: "Tailored Suit", edelrock: "Noble Coat", goldumhang: "Golden Cloak",
+  brille: "Glasses", kopfhoerer: "Headphones", plattenband: "Hero’s Headband", augenklappe: "Eye Patch", windschal: "Windswept Scarf", krone: "Crown of the Finance Hero" };
 const GEGENSTAENDE = [
   ["stirnband", "Stirnband des Sparers", "kopf", 0, [["markt", 2]]], ["katzenohren", "Katzenohren", "kopf", 0, [["portfolio", 2]]], ["zylinder", "Kleiner Zylinder", "kopf", 0, [["bewertung", 2]]],
   ["sonnenbrille", "Sonnenbrille", "gesicht", 0, [["risiko", 2]]], ["monokel", "Monokel des Prüfers", "gesicht", 0, [["bilanz", 2]]], ["halstuch", "Maskentuch", "gesicht", 0, [["steuern", 2]]],
@@ -20,8 +22,15 @@ const GEGENSTAENDE = [
   ["heiligenschein", "Heiligenschein des Orakels", "kopf", 1, [["bewertung", 4], ["portfolio", 4]]],
   ["flammenkrone", "Flammenkrone", "kopf", 1, [["portfolio", 4], ["markt", 2]]], ["fuchsmaske", "Fuchsmaske", "gesicht", 1, [["bewertung", 4], ["steuern", 2]]], ["ewigekette", "Kette des Zinseszins", "hals", 1, [["portfolio", 4], ["steuern", 2]]],
   ["amulett", "Amulett der Weitsicht", "hals", 1, [["risiko", 4], ["steuern", 2]]], ["sense", "Sense der Baisse", "hand", 1, [["risiko", 4], ["bewertung", 2]]], ["zepter", "Zepter des Kapitals", "hand", 1, [["bewertung", 4], ["portfolio", 2]]],
+  ["brille", "Brille", "gesicht", 0, [["bilanz", 2]]], ["augenklappe", "Augenklappe", "gesicht", 0, [["risiko", 2]]], ["kopfhoerer", "Kopfhörer", "kopf", 0, [["markt", 2]]], ["plattenband", "Stirnband des Helden", "kopf", 0, [["portfolio", 2]]], ["windschal", "Wehender Schal", "hals", 0, [["risiko", 2]]],
+  // Kleidung: der letzte Wert ist [Outfit, Stofffarbe]. Ohne Fund trägt der Avatar den blauen Hoodie.
+  ["hoodierot", "Roter Hoodie", "kleidung", 0, [["markt", 2]], [0, 1]], ["hoodieschwarz", "Hoodie der Nachtbörse", "kleidung", 0, [["risiko", 2]], [0, 4]], ["hemd", "Weißes Hemd", "kleidung", 0, [["bilanz", 2]], [1, 0]], ["sakko", "Grünes Sakko", "kleidung", 0, [["steuern", 2]], [2, 2]], ["weste", "Kampfweste", "kleidung", 0, [["portfolio", 2]], [6, 1]],
+  ["mantel", "Langer Mantel", "kleidung", 1, [["risiko", 4], ["markt", 2]], [5, 4]], ["anzug", "Maßanzug", "kleidung", 1, [["bewertung", 4], ["bilanz", 2]], [3, 0]], ["edelrock", "Edelrock", "kleidung", 1, [["steuern", 4], ["portfolio", 2]], [7, 3]], ["goldumhang", "Goldener Umhang", "kleidung", 1, [["portfolio", 4], ["bewertung", 2]], [4, 0]],
+  ["krone", "Krone des Finanzhelden", "kopf", 1, [["bewertung", 4], ["bilanz", 4]]], // gibt es nur, wenn alle Dungeons geschafft sind
   ["blitzaura", "Blitzaura", "aura", 1, [["markt", 4], ["bilanz", 2]]], ["sternenring", "Sternenring", "aura", 1, [["steuern", 4], ["bilanz", 2]]],
-].map(([id, name, platz, episch, boost]) => ({ id, name: EN && GEGENSTAND_EN[id] || name, platz, episch: !!episch, boost }));
+].map(([id, name, platz, episch, boost, kleid]) => ({ id, name: EN && GEGENSTAND_EN[id] || name, platz, episch: !!episch, boost, kleid }));
+// Aussehen eines Avatars mit angelegten Gegenständen: Die Kleidung bestimmt Outfit und Stofffarbe.
+const angezogen = (a, items) => { const [outfit, farbe] = gegenstand(items.kleidung)?.kleid || [0, 0]; return { ...a, outfit, farbe, extra: 0, items }; };
 const gegenstand = (id) => GEGENSTAENDE.find((x) => x.id === id);
 
 /* ---------- Bausteine ---------- */
@@ -54,6 +63,7 @@ const stern = (m, p, r, farbe, opt) => { for (let i = 0; i < 5; i++) { const w =
 
 /* ---------- Formen. g = Griffpunkt der Hand, ab = Abstand, in dem ein Band über der Frisur liegt ---------- */
 const FORMEN = {
+  brille(m, q) { ZUBEHOER(m, q.a, 1); }, kopfhoerer(m, q) { ZUBEHOER(m, q.a, 2); }, krone(m, q) { ZUBEHOER(m, q.a, 3); }, plattenband(m, q) { ZUBEHOER(m, q.a, 4); }, augenklappe(m, q) { ZUBEHOER(m, q.a, 5); }, windschal(m, q) { ZUBEHOER(m, q.a, 6); },
   stirnband(m, { ab }) { const b = (y) => Array.from({ length: 33 }, (_, i) => amKopf(kopfpunkt(i / 32 * 360, y, ab))); m.schlauch(b(.44), [[.12, .035], [.12, .035]], "#d8452f", { nu: 10, nv: 66, oben: vomKopf }); const p = kopfpunkt(0, .44, ab + .05); muenze(m, amKopf(p), p, .17);
     for (const s of [-1, 1]) m.schlauch([amKopf(kopfpunkt(180 + s * 4, .42, ab)), amKopf([s * .3, .1, -1.5]), amKopf([s * .55, -.5, -1.65]), amKopf([s * .6, -1, -1.9])], [[.06, .03], [.13, .025], [.13, .025], [.1, .02]], "#d8452f", { nu: 8, schwung: .7 }); },
   katzenohren(m) { for (const s of [-1, 1]) { const w = amKopf([s * .5, .78, .12]), d = v3.norm([s * .42, 1, .05]); for (const [f, b, l, z] of [["#2a2835", .36, 1.02, 0], ["#f29bb8", .23, .8, .09]]) m.schlauch([v3.add(w, [0, 0, 1], z), v3.add(v3.add(w, d, l * .55), [0, 0, 1], z), v3.add(v3.add(w, d, l), [0, 0, 1], z)], [[b, .16], [b * .8, .12], [.01, .01]], f, { nu: 12, nv: 12, oben: [0, 0, 1] }); } },
@@ -100,12 +110,18 @@ function tuch(m, f) { m.schlauch(Array.from({ length: 17 }, (_, i) => { const w 
 
 // Baut einen Gegenstand in das Netz ein
 function baueGegenstand(m, id, a) {
-  const x = gegenstand(id); if (!x) return; m.leuchtAb = m.v.length / 11;
-  const bau = () => FORMEN[id](m, { g: [-1.6 * (a.outfit === 4 ? .88 : 1), 4.28, .34], ab: a.frisur === 3 ? .07 : a.frisur === 5 ? .26 : .31 });
+  const x = gegenstand(id); if (!x || x.kleid) return; // Kleidung steckt schon in der Figur
+  m.leuchtAb = m.v.length / 11;
+  const bau = () => FORMEN[id](m, { a, g: [-1.6 * (a.outfit === 4 ? .88 : 1), 4.28, .34], ab: a.frisur === 3 ? .07 : a.frisur === 5 ? .26 : .31 });
   x.platz === "kopf" || x.platz === "gesicht" ? vergroessere(m, bau) : bau();
 }
+const UNSICHTBAR = "#010203", puppe = (x) => ({ haut: 0, haar: 0, frisur: 3, outfit: x.kleid[0], farbe: x.kleid[1], extra: 0, puppe: true });
 // Einzelner Gegenstand für Inventar und Beute, um seine Mitte gelegt
 function baueEinzeln(id) {
+  const x = gegenstand(id); if (x.kleid) { // Kleidung an einer unsichtbaren Figur: ohne Kopf und Hände
+    const m = baueFigur(puppe(x)), weg = rgb(UNSICHTBAR).map((c) => Math.fround(c)), da = (i) => i * 11 >= m.abRumpf && !weg.every((c, k) => Math.abs(m.v[i * 11 + 6 + k] - c) < 1e-4);
+    m.i = m.i.filter((_, k) => { const s = k - k % 3; return da(m.i[s]) && da(m.i[s + 1]) && da(m.i[s + 2]); }); m.hoehe = 10; m.mitte = 4.35; return m;
+  }
   const m = new Netz(); baueGegenstand(m, id, { outfit: 0, frisur: 7 }); const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (let i = 0; i < m.v.length; i += 11) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], m.v[i + k]); hi[k] = Math.max(hi[k], m.v[i + k]); }
   for (let i = 0; i < m.v.length; i += 11) for (let k = 0; k < 3; k++) m.v[i + k] -= (lo[k] + hi[k]) / 2;

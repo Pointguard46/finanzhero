@@ -6,29 +6,35 @@
 /* ---------- Regeln (ohne Oberfläche, später auch auf einem Server nutzbar) ---------- */
 // Jede Lektion zählt für genau einen Skill
 const SKILLS = [
-  { id: "markt", name: T("Marktgespür", "Market sense"), text: T("Zinsen, Konjunktur und Verhalten der Märkte", "Interest rates, the economy and market behaviour"), lektionen: ["anlageklassen", "zinseszins", "inflation", "leitzins", "konjunktur", "effizienz", "zinskurve", "wechselkurse", "behavioral"] },
+  { id: "markt", name: T("Marktgespür", "Market sense"), text: T("Zinsen, Konjunktur und Verhalten der Märkte", "Interest rates, the economy and market behaviour"), lektionen: ["anlageklassen", "zinseszins", "inflation", "leitzins", "konjunktur", "effizienz", "zinskurve", "wechselkurse", "behavioral"], vertiefung: ["geldmarkt", "spotforward", "carry"] },
   { id: "bilanz", name: T("Bilanzblick", "Statement sense"), text: T("Abschlüsse lesen und hinterfragen", "Read and challenge financial statements"), lektionen: ["abschluss", "buchung", "abgrenzung", "umsatzrealisierung", "vorraete", "anlagevermoegen", "leasing", "konzern", "kapitalfluss", "dupont", "kennzahlen", "bilanzqualitaet"] },
   { id: "steuern", name: T("Steuerwissen", "Tax know-how"), text: T("Steuern auf Einkommen, Kapital und Firmen", "Taxes on income, capital and companies"), lektionen: ["einkommensteuer", "kapitalertrag", "unternehmenssteuer", "latentesteuern"] },
   { id: "bewertung", name: T("Bewertung", "Valuation"), text: T("Firmen, Projekte und Übernahmen bewerten", "Value companies, projects and takeovers"), lektionen: ["kapitalwert", "wacc", "kapitalstruktur", "ausschuettung", "umlaufvermoegen", "kgv", "multiples", "ddm", "dcf", "dcfpraxis", "mna", "lbo"] },
   { id: "portfolio", name: "Portfolio", text: T("Vermögen aufbauen, mischen und messen", "Build, mix and measure wealth"), lektionen: ["diversifikation", "renditemasse", "effizienzlinie", "capm", "faktoren", "alternativen", "anlagepolitik", "performance", "ethik"] },
-  { id: "risiko", name: T("Risiko", "Risk"), text: T("Anleihen, Derivate und Verluste im Griff", "Bonds, derivatives and losses under control"), lektionen: ["statistik", "anleihen", "duration", "kreditrisiko", "futures", "optionen", "optionsstrategien", "risikomass"] },
+  { id: "risiko", name: T("Risiko", "Risk"), text: T("Anleihen, Derivate und Verluste im Griff", "Bonds, derivatives and losses under control"), lektionen: ["statistik", "anleihen", "duration", "kreditrisiko", "futures", "optionen", "optionsstrategien", "risikomass"], vertiefung: ["anleihemarkt", "renditearten", "verbriefung", "kreditanalyse", "zinsbaum", "kurvenrisiko", "immunisierung", "cds", "fallstudieldi"] },
 ];
-const skillVon = (lektionsId) => SKILLS.find((x) => x.lektionen.includes(lektionsId));
+// Vertiefungen kommen obendrauf: Neue Fächer senken dadurch nie einen erreichten Skill
+const skillLektionen = (x) => [...x.lektionen, ...(x.vertiefung || [])];
+const skillVon = (lektionsId) => SKILLS.find((x) => skillLektionen(x).includes(lektionsId));
 const TITEL = [[1, T("Praktikum", "Intern")], [3, "Junior Analyst"], [5, "Senior Analyst"], [7, T("Portfoliomanagement", "Portfolio Manager")], [9, "Partner"], [11, T("Finanzgenie", "Finance Genius")]];
 const DU = T("Du", "You");
 
-// 60 Punkte für abgeschlossene Lektionen, 40 für Fragen, die im ersten Versuch richtig waren
+// 60 Punkte für abgeschlossene Lektionen, 40 für Fragen, die im ersten Versuch richtig waren.
+// Dazu bis zu 3 Punkte je Vertiefung: halb für den Abschluss, halb für richtige Fragen und Rechenaufgaben
 function skillWert(skill, stand) {
   const fertig = skill.lektionen.filter((id) => stand.gelernt.has(id)).length;
   const fragen = skill.lektionen.flatMap((id) => lektion(id).quiz.map((_, i) => id + ":" + i));
-  return Math.round(60 * fertig / skill.lektionen.length + 40 * fragen.filter((f) => stand.gemeistert.has(f)).length / fragen.length);
+  const extra = (skill.vertiefung || []).reduce((x, id) => { const k = schluesselVon(id); return x + (stand.gelernt.has(id) ? 1.5 : 0) + 1.5 * k.filter((f) => stand.gemeistert.has(f)).length / k.length; }, 0);
+  return Math.min(100, Math.round(60 * fertig / skill.lektionen.length + 40 * fragen.filter((f) => stand.gemeistert.has(f)).length / fragen.length + extra));
 }
 const skillWerte = (stand) => Object.fromEntries(SKILLS.map((x) => [x.id, skillWert(x, stand)]));
 const skillLevel = (wert) => Math.min(10, 1 + Math.floor(wert / 10));
 function erfahrung(stand) {
   const lekt = LEKTIONEN.filter((l) => stand.gelernt.has(l.id)).reduce((x, l) => x + l.dauer * 10, 0);
   const fragen = LEKTIONEN.reduce((x, l) => x + l.quiz.filter((_, i) => stand.gemeistert.has(l.id + ":" + i)).length * 10, 0);
-  return lekt + fragen + ORDNER.filter((o) => (stand.tests[o.id] || 0) >= 70).length * 200;
+  const rechnen = Object.keys(AUFGABEN).reduce((x, id) => x + AUFGABEN[id].filter((_, j) => stand.gemeistert.has(id + "#" + j)).length * 15, 0);
+  const pruefungen = PRUEFUNGEN.filter((p) => (stand.tests["pruefung-" + p.id] || 0) >= 70).length * 300;
+  return lekt + fragen + rechnen + pruefungen + ORDNER.filter((o) => (stand.tests[o.id] || 0) >= 70).length * 200;
 }
 const xpFuer = (level) => 50 * level * (level - 1);
 const spielerLevel = (xp) => { let l = 1; while (xpFuer(l + 1) <= xp) l++; return l; };
@@ -47,7 +53,7 @@ function duell(a, b) {
 let gemeistert = new Set(speicher("gemeistert", []));
 const spielstand = () => ({ gelernt, gemeistert, tests: speicher("tests", {}) });
 const etage = () => Math.min(ALLE_ETAGEN, Math.max(0, Number(speicher("etage", 0)) || 0)); // Anzahl geschaffter Etagen
-function inventar() { const v = speicher("inventar", {}) || {}; return Object.fromEntries(Object.entries(v).filter(([id, s]) => gegenstand(id) && s >= 1).map(([id, s]) => [id, Math.min(MAX_STUFE, Math.floor(s))])); }
+function inventar() { const v = { ...speicher("inventar", {}) }; if (etage() >= ALLE_ETAGEN) v.krone ||= 1; else delete v.krone; return Object.fromEntries(Object.entries(v).filter(([id, s]) => gegenstand(id) && s >= 1).map(([id, s]) => [id, Math.min(MAX_STUFE, Math.floor(s))])); }
 function getragen() { const v = speicher("getragen", {}) || {}, inv = inventar(); return Object.fromEntries(Object.entries(v).filter(([p, id]) => inv[id] && gegenstand(id).platz === p)); }
 function trage(id, an = true) { const g = getragen(), p = gegenstand(id).platz; if (an) g[p] = id; else delete g[p]; sichere("getragen", g); }
 function meistere(schluessel) { gemeistert.add(schluessel); sichere("gemeistert", [...gemeistert]); }
@@ -64,7 +70,7 @@ function belohnung(aendere) {
 const belohnungsZeile = (teile) => teile.length ? h("p.belohnung", {}, teile.map((t) => h("span", {}, t))) : null;
 
 /* ---------- Avatar ---------- */
-const lv = (id) => skillLevel(skillWerte(spielstand())[id]);
+// Nur Merkmale der Figur selbst. Kleidung und Accessoires sind Gegenstände aus den Dungeons (gegenstaende.js).
 const AUSSTATTUNG = {
   haut: { name: T("Hautton", "Skin tone"), farben: HAUT },
   frisur: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Spiky", "Long", "Curls", "Shaved", "Bun", "Headscarf", "Slicked back", "Bob", "Wild mane", "Face-framing strands", "Flame"] : ["Stachelig", "Lang", "Locken", "Rasiert", "Dutt", "Kopftuch", "Zurückgekämmt", "Bob", "Wilde Mähne", "Strähnen im Gesicht", "Flamme"] },
@@ -74,18 +80,13 @@ const AUSSTATTUNG = {
   augenart: { name: T("Augen", "Eyes"), werte: EN ? ["Normal", "Glowing", "Rune", "Two colours"] : ["Normal", "Leuchtend", "Rune", "Zweifarbig"], ab: [1, 1, 3, 1] },
   blick: { name: T("Blick", "Look"), werte: EN ? ["Open", "Determined", "Cool"] : ["Offen", "Entschlossen", "Kühl"] },
   zeichen: { name: T("Gesichtszeichen", "Face marks"), werte: EN ? ["None", "Scar", "War paint", "Star", "Cracks", "Half mask"] : ["Keine", "Narbe", "Kriegsbemalung", "Stern", "Risse", "Halbmaske"], ab: [1, 1, 1, 1, 2, 4] },
-  outfit: { name: "Outfit", werte: EN ? ["Hoodie", "Shirt", "Blazer", "Suit", "Golden cloak", "Long coat", "Battle vest", "Noble coat"] : ["Hoodie", "Hemd", "Sakko", "Anzug", "Goldener Umhang", "Langer Mantel", "Kampfweste", "Edelrock"], ab: [1, 2, 4, 6, 9, 3, 2, 7] },
-  farbe: { name: T("Stofffarbe für Hoodie, Sakko, Mantel, Weste und Rock", "Fabric colour for hoodie, blazer, coat, vest and noble coat"), farben: STOFF },
-  extra: { name: T("Accessoire", "Accessory"), werte: EN ? ["None", "Glasses", "Headphones", "Crown", "Headband", "Eye patch", "Scarf"] : ["Keins", "Brille", "Kopfhörer", "Krone", "Stirnband", "Augenklappe", "Schal"],
-    frei: [() => true, () => lv("bilanz") >= 2, () => lv("markt") >= 3, () => etage() === ALLE_ETAGEN, () => lv("portfolio") >= 2, () => lv("risiko") >= 2, () => etage() >= 3 * ETAGEN],
-    bedingung: EN ? ["", "from Statement sense level 2", "from Market sense level 3", "once all dungeons are cleared", "from Portfolio level 2", "from Risk level 2", "once dungeon 3 is cleared"] : ["", "ab Bilanzblick Level 2", "ab Marktgespür Level 3", "wenn alle Dungeons geschafft sind", "ab Portfolio Level 2", "ab Risiko Level 2", "wenn Dungeon 3 geschafft ist"] },
 };
 const anzahlWerte = (k) => (AUSSTATTUNG[k].farben || AUSSTATTUNG[k].werte).length;
 // Anprobe: hebt alle Sperren beim Aussehen vorübergehend auf. Ausgeschaltet gilt wieder, was freigespielt ist.
 const anprobe = () => speicher("anprobe", false) === true;
 function freigeschaltet(k, i) {
   const a = AUSSTATTUNG[k]; if (anprobe()) return true;
-  return a.ab ? spielerLevel(erfahrung(spielstand())) >= a.ab[i] : a.frei ? a.frei[i]() : true;
+  return a.ab ? spielerLevel(erfahrung(spielstand())) >= a.ab[i] : true;
 }
 function profil() {
   const p = speicher("profil", {}) || {}, aus = {};
@@ -109,7 +110,7 @@ function steinBild(i, { gross = false, fehlt = false } = {}) {
   return svg;
 }
 // basis = gelernt, boost = durch Gegenstände, skills = beides zusammen
-const spieler = () => { const p = profil(), basis = skillWerte(spielstand()), items = getragen(), boost = boostSumme(items, inventar()); return { name: p.name || DU, fokus: p.fokus, basis, boost, skills: Object.fromEntries(SKILLS.map(({ id }) => [id, basis[id] + boost[id]])), avatar: { ...p, items, stein: getragenerStein() ?? undefined } }; };
+const spieler = () => { const p = profil(), basis = skillWerte(spielstand()), items = getragen(), boost = boostSumme(items, inventar()); return { name: p.name || DU, fokus: p.fokus, basis, boost, skills: Object.fromEntries(SKILLS.map(({ id }) => [id, basis[id] + boost[id]])), avatar: { ...angezogen(p, items), stein: getragenerStein() ?? undefined } }; };
 
 /* ---------- Ansichten ---------- */
 const fortschritt = (wert, von, label) => h("div.balken", { role: "progressbar", "aria-label": label, "aria-valuenow": wert, "aria-valuemin": 0, "aria-valuemax": von }, h("i", { style: `width:${Math.min(100, wert / von * 100)}%` }));
@@ -129,7 +130,7 @@ function radar(p) {
 function profilKarte() {
   const p = spieler(), i = levelInfo();
   return h("section.spielkarte", {}, h("a", { href: "#lernen/avatar", "aria-label": T("Zum Avatar", "To avatar") }, avatarBild(p.avatar, p.name, { ganz: true, rahmen: 14.6, breite: 640, lebendig: true })),
-    h("div", {}, h("h2", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("p.leise", {}, `Level ${i.l}, ${titelFuer(i.l)}`), i.el,
+    h("div", {}, h("h2", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("p.leise", {}, `Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`), i.el,
       h("div.knopfreihe", {}, h("a.knopf", { href: "#lernen/avatar" }, "Avatar"), h("a.knopf.leise", { href: "#lernen/skills" }, "Skills"), h("a.knopf.leise", { href: "#lernen/inventar" }, T("Inventar", "Inventory")))),
     radar(p));
 }
@@ -150,27 +151,29 @@ function charakterSeite(tab) {
   const p = spieler(), i = levelInfo();
   const inhalt = tab === "inventar" ? inventarTab() : tab === "skills" ? skillsTab() : avatarTab();
   return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "01"), h("div", {}, h("h1", {}, T("Charakter", "Character")), h("p.leise", {}, T("Dein Avatar wird stärker, je mehr du lernst.", "Your avatar grows stronger the more you learn.")))),
-    h("div.charakterleiste", {}, h("div", {}, h("b", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("span.leise", {}, ` · Level ${i.l}, ${titelFuer(i.l)}`)), i.el),
+    h("div.charakterleiste", {}, h("div", {}, h("b", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("span.leise", {}, ` · Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`)), i.el),
     h("nav.charaktertabs", { "aria-label": T("Charakter-Bereiche", "Character sections") }, CHARAKTER_TABS().map(([id, name]) => h("a", { href: "#lernen/" + id, "aria-current": id === tab ? "page" : null }, name))),
     ...inhalt];
 }
+
+const anprobeSchalter = () => h("label.anprobe", {}, h("input", { type: "checkbox", checked: anprobe(), onchange: (e) => { sichere("anprobe", e.target.checked); location.reload(); } }),
+  h("span", {}, h("b", {}, T("Alles anprobieren", "Try everything on")), h("small", {}, T("Hebt die Level-Sperren beim Aussehen auf. Im Inventar kannst du damit auch Gegenstände ansehen, die du noch nicht gewonnen hast. Im Kampf trägst du nur, was dir gehört.", "Lifts the level locks on appearance. In the inventory it also lets you preview items you have not won yet. In fights you only wear what you own."))));
 
 function avatarTab() {
   const p = spieler(), i = levelInfo();
   const bild = h("div", {}, avatarBild(p.avatar, p.name, { ganz: true, lebendig: true, drehbar: true })), titel = h("h2", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name);
   const neu = () => { const q = spieler(); bild.replaceChildren(avatarBild(q.avatar, q.name, { ganz: true, lebendig: true, drehbar: true })); titel.textContent = q.name === DU ? T("Dein Avatar", "Your avatar") : q.name; };
   const auswahl = Object.entries(AUSSTATTUNG).map(([k, a]) => h("fieldset", {}, h("legend", {}, a.name), h("div.auswahl", {}, (a.farben || a.werte).map((w, n) => {
-    const frei = freigeschaltet(k, n), grund = a.ab ? T(`ab Level ${a.ab[n]}`, `from level ${a.ab[n]}`) : a.bedingung ? a.bedingung[n] : "";
+    const frei = freigeschaltet(k, n), grund = a.ab ? T(`ab Level ${a.ab[n]}`, `from level ${a.ab[n]}`) : "";
     return h(a.farben ? "label.farbe" : "label.wahlknopf", {}, h("input", { type: "radio", name: k, checked: p.avatar[k] === n, disabled: !frei, "aria-label": a.farben ? `${a.name} ${n + 1}` : null, onchange: () => { aendereProfil({ [k]: n }); neu(); } }),
       a.farben ? h("span", { style: "background:" + w }) : h("span", {}, w, !frei && h("small", {}, grund)));
   }))));
   return [h("div.profil.anprobeflaeche", {}, h("div.buehne", {}, bild, h("p.klein.leise", {}, T("Zum Drehen ziehen", "Drag to rotate"))),
-      h("div", {}, titel, h("p.leise", { style: "margin-top:6px" }, `Level ${i.l}, ${titelFuer(i.l)}`),
+      h("div", {}, titel, h("p.leise", { style: "margin-top:6px" }, `Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`),
         h("label.feldname", {}, T("Name in der Arena", "Name in the arena"), h("input", { type: "text", maxlength: 20, value: p.name === DU ? "" : p.name, placeholder: T("Wie soll dein Avatar heißen?", "What should your avatar be called?"), oninput: (e) => { aendereProfil({ name: e.target.value }); neu(); } })),
-        h("p.klein.leise", { style: "margin-top:14px" }, T("Smaragde und Ausrüstung legst du im Inventar an.", "Equip emeralds and gear in the inventory."), " ", h("a", { href: "#lernen/inventar" }, T("Zum Inventar", "To the inventory"))),
+        h("p.klein.leise", { style: "margin-top:14px" }, T("Kleidung, Accessoires und Smaragde gewinnst du im Dungeon und legst sie im Inventar an.", "You win clothing, accessories and emeralds in the dungeon and equip them in the inventory."), " ", h("a", { href: "#lernen/inventar" }, T("Zum Inventar", "To the inventory"))),
     h("section.block", {}, h("h2", {}, T("Aussehen", "Appearance")),
-      h("label.anprobe", {}, h("input", { type: "checkbox", checked: anprobe(), onchange: (e) => { sichere("anprobe", e.target.checked); location.reload(); } }),
-        h("span", {}, h("b", {}, T("Alles anprobieren", "Try everything on")), h("small", {}, T("Hebt alle Level-Sperren beim Aussehen auf. Schaltest du es aus, gilt wieder, was du freigespielt hast.", "Lifts all level locks on appearance. Switch it off and only what you have unlocked applies again.")))),
+      anprobeSchalter(),
       auswahl), sicherungBlock()))];
 }
 
@@ -180,14 +183,15 @@ function skillsTab() {
   return [h("div.skillkopf", {}, radar(p),
       h("div", {}, h("h2", {}, T("Kampfkraft ", "Power ") + kampfkraft(p)), h("p.leise", { style: "margin-top:6px;max-width:52ch" }, T("Ein Skill steigt, wenn du passende Lektionen abschließt (bis 60 Punkte) und Quizfragen im ersten Versuch richtig beantwortest (bis 40 Punkte). Ausrüstung aus dem Inventar gibt Bonuspunkte.", "A skill grows when you complete matching lessons (up to 60 points) and answer quiz questions correctly on the first try (up to 40 points). Gear from the inventory adds bonus points.")),
         h("label.feldname", {}, T("Spezialdisziplin", "Specialty"), fokus, h("small.leise", {}, T("Zählt in Dungeon- und Arena-Kämpfen doppelt.", "Counts double in dungeon and arena fights."))))),
-    h("div.skills", {}, SKILLS.map((x) => { const w = p.basis[x.id], b = p.boost[x.id], offen = x.lektionen.find((id) => !gelernt.has(id));
+    h("div.skills", {}, SKILLS.map((x) => { const w = p.basis[x.id], b = p.boost[x.id], offen = skillLektionen(x).find((id) => !gelernt.has(id));
       return h("div.skill", {}, h("div.reihe", {}, h("h3", {}, x.name), h("b.zahl", {}, `Level ${skillLevel(w)}`)), h("p.klein.leise", {}, x.text), fortschritt(w, 100, x.name),
         h("div.reihe.klein", {}, h("span.leise.zahl", {}, T(`${w} von 100`, `${w} of 100`), b > 0 && h("b.boost", {}, T(`+${b} Ausrüstung`, `+${b} gear`))), h("span", {}, offen && h("a", { href: "#lernen/" + offen }, T("Nächste Lektion", "Next lesson")), offen && " ", h("a", { href: "#lernen/training-" + x.id }, T("Trainieren", "Train"))))); }))];
 }
 
 /* ---------- Sicherung: Spielstand als Datei speichern und wieder laden ---------- */
 const SPIELSTAND = { gelernt: Array.isArray, gemeistert: Array.isArray, tests: (v) => v && typeof v === "object" && !Array.isArray(v), ordner: (v) => typeof v === "string",
-  profil: (v) => v && typeof v === "object" && !Array.isArray(v), etage: (v) => Number.isFinite(v), inventar: (v) => v && typeof v === "object" && !Array.isArray(v), getragen: (v) => v && typeof v === "object" && !Array.isArray(v), stein: (v) => v === null || Number.isInteger(v), lesen: (v) => v && typeof v === "object" && !Array.isArray(v) };
+  profil: (v) => v && typeof v === "object" && !Array.isArray(v), etage: (v) => Number.isFinite(v), inventar: (v) => v && typeof v === "object" && !Array.isArray(v), getragen: (v) => v && typeof v === "object" && !Array.isArray(v), stein: (v) => v === null || Number.isInteger(v), lesen: (v) => v && typeof v === "object" && !Array.isArray(v),
+  wiederholung: (v) => v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((x) => Array.isArray(x) && x.length === 2 && x.every(Number.isInteger)) };
 const heuteIso = () => new Date().toLocaleDateString("sv-SE");
 function speichereSpielstand() {
   const daten = { app: "Finanzhero", version: 1, gespeichert: new Date().toISOString(), stand: {} };
@@ -248,7 +252,7 @@ function steinKarte(i) {
 }
 
 function trainingSeite(x) {
-  const alle = x.lektionen.flatMap((id) => lektion(id).quiz.map((q, i) => ({ ...q, l: lektion(id), key: id + ":" + i })));
+  const alle = skillLektionen(x).flatMap((id) => lektion(id).quiz.map((q, i) => ({ ...q, l: lektion(id), key: id + ":" + i })));
   // Zuerst offene Fragen aus gelernten Lektionen, dann übrige offene, dann Wiederholung
   const rang = (q) => (gemeistert.has(q.key) ? 2 : gelernt.has(q.l.id) ? 0 : 1);
   const fragen = mische(alle).sort((a, b) => rang(a) - rang(b)).slice(0, 5);
@@ -280,7 +284,7 @@ function dungeonSeite(i) {
   zeigeVergleich();
   return [h("a.klein", { href: "#lernen/dungeon" }, T("Alle Dungeons", "All dungeons")),
     h("header.dungeonkopf", {}, szenenBild(i, 1280), h("p.klein", {}, T(`Dungeon ${i + 1} von ${DUNGEONS.length}`, `Dungeon ${i + 1} of ${DUNGEONS.length}`)), h("h1", {}, d.name), h("p", {}, d.text)),
-    h("p.klein.leise.chancen", {}, T(`Jeder erste Sieg bringt einen Gegenstand. Etage 1 bis 4: zu ${CHANCE_EPISCH * 100} % episch, sonst normal. Etage 5: immer `, `Every first win brings an item. Floors 1 to 4: ${CHANCE_EPISCH * 100}% chance of epic, otherwise normal. Floor 5: always `), h("b.epischtext", {}, x.name), "."),
+    h("p.klein.leise.chancen", {}, T(`Jeder erste Sieg bringt einen Gegenstand. Etage 1 bis 4: zu ${CHANCE_EPISCH * 100} % episch, sonst normal. Etage ${KLEIDUNGSETAGE + 1} bringt Kleidung, solange dir noch welche fehlt. Etage 5: immer `, `Every first win brings an item. Floors 1 to 4: ${CHANCE_EPISCH * 100}% chance of epic, otherwise normal. Floor ${KLEIDUNGSETAGE + 1} drops clothing as long as you are missing any. Floor 5: always `), h("b.epischtext", {}, x.name), "."),
     h("ol.etagen", {}, Array.from({ length: ETAGEN }, (_, k) => { const n = i * ETAGEN + k, g = etagenGegner(n), sieg = n < e, dran = n === e;
       return h(dran ? "li.dran" : n > e ? "li.zu" : "li", {}, avatarBild(g.avatar, g.name, { breite: 260 }), h("div", {}, h("p.klein.leise", {}, g.boss ? T("Etage 5, Boss", "Floor 5, boss") : T(`Etage ${k + 1}`, `Floor ${k + 1}`)), h("h3", {}, g.name), h("p.klein.leise", {}, g.art + ", " + (g.boss ? g.rolle : T("stark in ", "strong in ") + skillName(g.fokus)))),
         h("div", {}, sieg && h("span.fertig", {}, T("Besiegt", "Defeated")), sieg ? h("a.knopf.leise", { href: "#lernen/duell-" + (n + 1) }, T("Noch einmal", "Again")) : dran ? h("a.knopf", { href: "#lernen/duell-" + (n + 1) }, T("Antreten", "Fight")) : null)); })),
@@ -308,7 +312,7 @@ function duellSeite(n) {
     TON.spiele(sieg ? "sieg" : "niederlage", { spaeter: .15, tempo: sieg || d.sieger ? 1 : .85 }); if (fund) TON.spiele("muenzen", { spaeter: 1.1 }); if (neu && g.boss && STEINE[nr]) TON.spiele("stein", { spaeter: 1.7 });
     ergebnis.append(h("b", {}, sieg ? T("Sieg", "Victory") : d.sieger ? T("Niederlage", "Defeat") : T("Unentschieden", "Draw")), h("span", {}, sieg ? T(`${g.name} ist besiegt`, `${g.name} is defeated`) : d.sieger ? T(`${g.name} gewinnt`, `${g.name} wins`) : T("Niemand geht zu Boden", "Nobody goes down"))); ergebnis.classList.add("da", sieg ? "sieg" : d.sieger ? "niederlage" : "remis");
     ende.append(
-      h("p", {}, (d.stichentscheid && d.sieger ? T("Punktgleich, die Summe aller Skills entscheidet. ", "Tied on points, the sum of all skills decides. ") : "") + (!sieg ? T(`Am schnellsten holst du in ${skillName(schwach.id)} auf.`, `You catch up fastest in ${skillName(schwach.id)}.`) : !neu ? T("Beute gibt es nur beim ersten Sieg.", "Loot only drops on the first win.") : !weiter ? T("Alle Dungeons geschafft. Die Krone ist jetzt freigeschaltet.", "All dungeons cleared. The crown is now unlocked.") : g.boss ? T(`${dungeon.name} ist geschafft. Der nächste Dungeon ist offen.`, `${dungeon.name} is cleared. The next dungeon is open.`) : "")),
+      h("p", {}, (d.stichentscheid && d.sieger ? T("Punktgleich, die Summe aller Skills entscheidet. ", "Tied on points, the sum of all skills decides. ") : "") + (!sieg ? T(`Am schnellsten holst du in ${skillName(schwach.id)} auf.`, `You catch up fastest in ${skillName(schwach.id)}.`) : !neu ? T("Beute gibt es nur beim ersten Sieg.", "Loot only drops on the first win.") : !weiter ? T("Alle Dungeons geschafft. Die Krone liegt jetzt in deinem Inventar.", "All dungeons cleared. The crown is now in your inventory.") : g.boss ? T(`${dungeon.name} ist geschafft. Der nächste Dungeon ist offen.`, `${dungeon.name} is cleared. The next dungeon is open.`) : "")),
       fund ? beuteKarte(fund) : "", neu && g.boss && STEINE[nr] ? steinKarte(nr) : "",
       h("div.knopfreihe", {}, !sieg && h("a.knopf", { href: "#lernen/training-" + schwach.id }, T("Jetzt trainieren", "Train now")), sieg && weiter && h("a.knopf" + (fund ? ".leise" : ""), { href: "#lernen/dungeon-" + (Math.floor((n + 1) / ETAGEN) + 1) }, g.boss ? T("Zum nächsten Dungeon", "To the next dungeon") : T("Zur nächsten Etage", "To the next floor")), h("a.knopf.leise", { href: "#lernen/dungeon" }, T("Zur Dungeonübersicht", "Dungeon overview")), h("a.knopf.leise", { href: "#lernen" }, T("Zum Lernbereich", "To learning"))));
   };
@@ -325,18 +329,20 @@ function duellSeite(n) {
 }
 
 function inventarTab() {
-  const buehne = h("div"), werte = h("ul.minis"), faecher = h("div");
+  const buehne = h("div"), werte = h("ul.minis"), faecher = h("div"), probe = {}; // probe: nur angesehen, nicht im Besitz
   const male = () => {
-    const p = spieler(), inv = inventar(), an = getragen();
-    buehne.replaceChildren(avatarBild(p.avatar, p.name, { ganz: true, lebendig: true, drehbar: true }));
+    const p = spieler(), inv = inventar(), an = getragen(), items = { ...an, ...probe };
+    buehne.replaceChildren(avatarBild({ ...angezogen(p.avatar, items), stein: p.avatar.stein }, p.name, { ganz: true, lebendig: true, drehbar: true }));
     werte.replaceChildren(...SKILLS.map((x) => h("li", {}, h("span", {}, x.name), h("b.zahl", {}, p.skills[x.id]), h("span.boost.zahl", {}, p.boost[x.id] ? `+${p.boost[x.id]}` : ""))));
-    for (const b of faecher.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", an[gegenstand(b.dataset.id).platz] === b.dataset.id);
+    for (const b of faecher.querySelectorAll("button[data-id]")) b.setAttribute("aria-pressed", items[gegenstand(b.dataset.id).platz] === b.dataset.id);
   };
   const inv = inventar(), n = Object.keys(inv).length;
   faecher.append(...Object.entries(PLAETZE).map(([platz, name]) => h("section", {}, h("h2", {}, name), h("div.faecher", {}, GEGENSTAENDE.filter((x) => x.platz === platz).map((x) => { const stufe = inv[x.id], bild = gegenstandBild(x.id), klasse = x.episch ? ".episch" : "";
-    return stufe ? h("button.fach" + klasse, { type: "button", "data-id": x.id, onclick: () => { trage(x.id, getragen()[platz] !== x.id); male(); } }, bild, h("b", {}, x.name), h("span.klein", {}, boostText(x, stufe)), h("span.klein.leise", {}, (x.episch ? T("Episch", "Epic") : "Normal") + (stufe > 1 ? T(`, Stufe ${stufe}`, `, tier ${stufe}`) : "")))
+    return stufe ? h("button.fach" + klasse, { type: "button", "data-id": x.id, onclick: () => { const nurProbe = platz in probe; delete probe[platz]; trage(x.id, nurProbe || getragen()[platz] !== x.id); male(); } }, bild, h("b", {}, x.name), h("span.klein", {}, boostText(x, stufe)), h("span.klein.leise", {}, (x.episch ? T("Episch", "Epic") : "Normal") + (stufe > 1 ? T(`, Stufe ${stufe}`, `, tier ${stufe}`) : "")))
+      : anprobe() ? h("button.fach.probe" + klasse, { type: "button", "data-id": x.id, onclick: () => { if (probe[platz] === x.id) delete probe[platz]; else probe[platz] = x.id; male(); } }, bild, h("b", {}, x.name), h("span.klein.leise", {}, T("Noch nicht gefunden, nur Anprobe", "Not found yet, preview only")))
       : h("div.fach.fehlt" + klasse, {}, bild, h("b", {}, T("Noch nicht gefunden", "Not found yet")), h("span.klein.leise", {}, x.episch ? T("Episch", "Epic") : "Normal")); })))));
-  faecher.prepend(steinSammlung(male));
+  faecher.children[0].querySelector("h2").after(h("p.leise", { style: "margin-top:6px" }, T(`Etage ${KLEIDUNGSETAGE + 1} in jedem Dungeon bringt beim ersten Sieg ein Kleidungsstück. Ohne Fund trägst du den blauen Hoodie.`, `Floor ${KLEIDUNGSETAGE + 1} of every dungeon drops a piece of clothing on your first win. Until then you wear the blue hoodie.`)));
+  faecher.prepend(steinSammlung(male)); faecher.append(anprobeSchalter());
   male();
   return [h("p.lage", {}, n ? T(`${n} von ${GEGENSTAENDE.length} Gegenständen gefunden. Tippe einen an, um ihn anzulegen oder abzulegen.`, `${n} of ${GEGENSTAENDE.length} items found. Tap one to equip or unequip it.`) : T("Noch leer. Gewinne Kämpfe im Dungeon, jeder erste Sieg bringt einen Gegenstand.", "Still empty. Win fights in the dungeon, every first win brings an item.")),
     h("div.inventar", {}, h("div.buehne", {}, buehne, h("p.klein.leise", {}, T("Zum Drehen ziehen", "Drag to rotate")), werte), faecher)];

@@ -1,7 +1,7 @@
 "use strict";
 /* Zehn Dungeons mit je fünf Etagen. Etagen sind durchnummeriert von 0 bis 49, jede fünfte ist ein Boss.
    Gegner werden aus festen Werten berechnet und sind deshalb immer gleich. */
-const ETAGEN = 5, CHANCE_EPISCH = .2, MAX_STUFE = 3;
+const ETAGEN = 5, CHANCE_EPISCH = .2, MAX_STUFE = 3, KLEIDUNGSETAGE = 2;
 const D = (name, ton, fokus, text, beute, gegner, boss) => ({ name, ton, fokus, text, beute, gegner, boss });
 const DUNGEONS = [
   D("Keller der Kleinsparer", "#6f8a5c", "markt", "Feucht, dunkel und voller vergessener Sparbücher.", "goldklinge", [["Sockengeld-Geist", "geist", 0], ["Münz-Ghul", "zombie", 0], ["Rostgerippe", "skelett", 0], ["Tagesgeld-Mumie", "mumie", 0]],
@@ -52,13 +52,14 @@ function etagenGegner(n) {
 }
 
 /* Beute: Boss immer episch (sein eigener Gegenstand), sonst 20 % episch, 80 % normal.
+   Etage 3 jedes Dungeons bringt Kleidung, solange noch welche fehlt. Die Krone gibt es nur nach dem letzten Dungeon.
    Zuerst kommen Gegenstände, die noch fehlen, danach verbessern Funde vorhandene. */
 function beute(n, inventar, zufall = Math.random) {
-  const boss = n % ETAGEN === ETAGEN - 1, eigene = DUNGEONS.map((d) => d.beute);
+  const boss = n % ETAGEN === ETAGEN - 1, eigene = [...DUNGEONS.map((d) => d.beute), "krone"], fehlt = GEGENSTAENDE.filter((x) => x.kleid && !inventar[x.id]), kleid = n % ETAGEN === KLEIDUNGSETAGE && fehlt.length;
   let id;
   if (boss) id = DUNGEONS[Math.floor(n / ETAGEN)].beute;
   else {
-    const episch = zufall() < CHANCE_EPISCH, topf = (e) => { const alle = GEGENSTAENDE.filter((x) => x.episch === e && !eigene.includes(x.id)), neu = alle.filter((x) => !inventar[x.id]); return neu.length ? neu : alle.filter((x) => inventar[x.id] < MAX_STUFE); };
+    const episch = zufall() < CHANCE_EPISCH, topf = (e) => { const alle = (kleid ? fehlt : GEGENSTAENDE).filter((x) => x.episch === e && !eigene.includes(x.id)), neu = alle.filter((x) => !inventar[x.id]); return neu.length ? neu : alle.filter((x) => inventar[x.id] < MAX_STUFE); };
     const t = topf(episch).length ? topf(episch) : topf(!episch); id = t[Math.floor(zufall() * t.length)].id;
   }
   return { id, stufe: Math.min(MAX_STUFE, (inventar[id] || 0) + 1) };

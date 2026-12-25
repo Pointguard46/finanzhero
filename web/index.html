@@ -24,6 +24,8 @@
 <script>
   // Lektionen und Ordner gibt es je Sprache als eigene Datei
   for (const f of ["lektionen", "lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner"]) document.write(`<script src="${f}${EN ? "-en" : ""}.js"><\/script>`);
+  // Neue Fächer und Rechenaufgaben enthalten beide Sprachen in einer Datei
+  for (const f of ["fach-anleihen", "aufgaben"]) document.write(`<script src="${f}.js"><\/script>`);
 </script>
 <script src="avatar.js"></script>
 <script src="gegenstaende.js"></script>
@@ -34,6 +36,7 @@
 <script src="kampf.js"></script>
 <script src="spiel.js"></script>
 <script src="lesen.js"></script>
+<script src="akademie.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

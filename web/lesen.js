@@ -1,4 +1,4 @@
-// Lesen: empfohlene Finanzbücher, sortiert nach den vier Lernordnern.
+// Lesen: empfohlene Finanzbücher, sortiert nach den Lernordnern.
 // link bleibt leer, bis ein Partnerlink feststeht. Dann erscheint der Knopf "Zum Buch" mit Werbehinweis.
 const BUECHER = [
   // Basics
@@ -21,7 +21,7 @@ const BUECHER = [
     text: "Die Denkfehler hinter Behavioral Finance, vom Nobelpreisträger selbst. Ankereffekt, Verlustaversion und Selbstüberschätzung.", lektionen: ["behavioral"], link: "" },
   { id: "bogle", ordner: "asset-management", titel: "The Little Book of Common Sense Investing", autor: "John C. Bogle", sprache: "Englisch", stufe: "Fortgeschritten",
     text: "Der Gründer von Vanguard rechnet vor, wie Kosten die Rendite auffressen.", lektionen: ["performance", "anlagepolitik"], link: "" },
-  { id: "fabozzi", ordner: "asset-management", titel: "Bond Markets, Analysis, and Strategies", autor: "Frank J. Fabozzi", sprache: "Englisch", stufe: "Profi",
+  { id: "fabozzi", ordner: "fixed-income", titel: "Bond Markets, Analysis, and Strategies", autor: "Frank J. Fabozzi", sprache: "Englisch", stufe: "Profi",
     text: "Das Lehrbuch zu Anleihen: Bewertung, Zinskurve, Duration und Kreditrisiko.", lektionen: ["anleihen", "zinskurve", "duration", "kreditrisiko"], link: "" },
   { id: "hull", ordner: "asset-management", titel: "Options, Futures, and Other Derivatives", autor: "John C. Hull", sprache: "Englisch", stufe: "Profi",
     text: "Die Standardreferenz zu Derivaten, von Forwards bis Black-Scholes.", lektionen: ["futures", "optionen", "optionsstrategien"], link: "" },

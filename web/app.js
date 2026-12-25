@@ -34,10 +34,12 @@ const lektionenIn = (o) => o.kapitel.flatMap((k) => k[1]).map(lektion);
 const ordnerVon = (id) => ORDNER.find((o) => o.kapitel.some((k) => k[1].includes(id)));
 const fertigIn = (o) => lektionenIn(o).filter((l) => gelernt.has(l.id)).length;
 const anzahlGelernt = () => LEKTIONEN.filter((l) => gelernt.has(l.id)).length;
-// Nächste offene Lektion: zuerst im zuletzt genutzten Ordner, sonst der Reihe nach
+// Nächste offene Lektion: zuerst im zuletzt genutzten Ordner, sonst nach Stufen
 function naechste(o) {
-  const folge = o ? [o] : [...ORDNER].sort((a, b) => (b.id === speicher("ordner", "")) - (a.id === speicher("ordner", "")));
-  return folge.flatMap(lektionenIn).find((l) => !gelernt.has(l.id));
+  const offen = (ls) => ls.find((l) => !gelernt.has(l.id));
+  if (o) return offen(lektionenIn(o));
+  const zuletzt = ORDNER.find((x) => x.id === speicher("ordner", ""));
+  return (zuletzt && offen(lektionenIn(zuletzt))) || offen(LERNSTUFEN.flatMap((x) => stufenLektionen(x.nr)));
 }
 const mische = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
@@ -195,8 +197,8 @@ async function news() {
 
 /* ---------- Lernen ---------- */
 const balken = (n, von) => h("div.balken", {}, h("i", { style: `width:${n / von * 100}%` }));
-// Umschläge der vier Bände: Grundfarbe, Schriftfarbe und ein Motiv
-const UMSCHLAG = { basics: ["#fffaf6", "#17100e"], "asset-management": ["#2323ff", "#ffffff"], "corporate-finance": ["#17100e", "#ffd6c2"], accounting: ["#ff7a4a", "#17100e"] };
+// Umschläge der Bände: Grundfarbe, Schriftfarbe und ein Motiv
+const UMSCHLAG = { basics: ["#fffaf6", "#17100e"], "asset-management": ["#2323ff", "#ffffff"], "corporate-finance": ["#17100e", "#ffd6c2"], accounting: ["#ff7a4a", "#17100e"], "fixed-income": ["#ffd6c2", "#17100e"] };
 function umschlagBild(id) {
   const svg = s("svg", { viewBox: "0 0 200 180", preserveAspectRatio: "xMidYMax slice", "aria-hidden": "true" }), T = "#17100e", W = "#fffaf6", L = "#ffd6c2", B = "#2323ff", O = "#ff7a4a";
   const p = (d, fill, stroke = T, w = 4) => svg.append(s("path", { d, fill, stroke, "stroke-width": w, "stroke-linejoin": "round" }));
@@ -205,6 +207,9 @@ function umschlagBild(id) {
   } else if (id === "asset-management") { // Tortendiagramm mit herausgezogenem Stück
     const R = 78, k = (a, r = R, dx = 0, dy = 0) => `${100 + dx + Math.cos(a) * r},${102 + dy + Math.sin(a) * r}`, stueck = (a, b, f, dx = 0, dy = 0) => { p(`M${100 + dx},${114 + dy}L${k(a, R, dx, dy + 12)}A${R},${R} 0 ${b - a > 3.14 ? 1 : 0} 1 ${k(b, R, dx, dy + 12)}Z`, T); p(`M${100 + dx},${102 + dy}L${k(a, R, dx, dy)}A${R},${R} 0 ${b - a > 3.14 ? 1 : 0} 1 ${k(b, R, dx, dy)}Z`, f); };
     stueck(.5, 2.5, O); stueck(2.5, 4.9, W); stueck(4.9, 5.7, "#8d93ff"); stueck(5.7, 6.783, L, 16, -2);
+  } else if (id === "fixed-income") { // Zinswippe: Kurs gegen Rendite
+    p("M100,96L138,190H62Z", B); p("M8,128L186,52L192,66L14,142Z", W); p("M100,97m-9,0a9,9 0 1 0 18,0a9,9 0 1 0 -18,0", O);
+    p("M18,72h46v44l-46,20z", O); p("M28,86h26M28,99h22", "none"); p("M150,22l26,-14l14,40l-34,16z", T, W);
   } else if (id === "corporate-finance") { // Hochhäuser von unten gesehen
     for (const [a, b, c, e, f] of [[-10, 62, 22, 60, B], [140, 214, 148, 34, O], [56, 146, 82, 4, L]]) { const m = (a + b) / 2; p(`M${a},190L${c},${e}L${c + 34},${e - 8}L${b},190Z`, f); p(`M${m + 12},190L${c + 20},${e - 5}L${c + 34},${e - 8}L${b},190Z`, T); for (let i = 1; i < 8; i++) { const t = i / 8, y = e + (190 - e) * t, l = c + (a - c) * t, q = c + 20 + (m + 12 - c - 20) * t; p(`M${l + 4},${y}L${q - 3},${y - 2}`, "none", T, 3 + t * 5); } }
   } else { // aufgeschlagenes Kontobuch mit T-Konten
@@ -238,9 +243,12 @@ function einheitenBereich() {
       balken(anzahlGelernt(), LEKTIONEN.length),
     l ? h("a.naechste", { href: "#lernen/" + l.id }, h("span.klein", {}, anzahlGelernt() ? T("Weiter mit", "Continue with") : T("Starte mit", "Start with"), " · ", o.titel), h("b", {}, l.titel), h("span.klein.leise", {}, `${l.dauer} min · ${l.kurz}`), h("span.knopf", {}, anzahlGelernt() ? T("Weiterlernen", "Continue") : T("Loslegen", "Start")))
       : h("p.naechste", {}, h("b", {}, T("Alle Lektionen gelernt", "All lessons learned")), h("span.klein.leise", {}, T("Wiederhole die Abschlusstests, um sicher zu bleiben.", "Retake the final tests to stay sharp."))),
+    wiederholungKarte(),
+    lernpfad(),
+    h("h2", { style: "margin:30px 0 14px" }, T("Alle Fächer", "All subjects")),
     h("div.baende", {}, ORDNER.map((x) => { const n = fertigIn(x), alle = lektionenIn(x), min = alle.reduce((a, b) => a + b.dauer, 0), [f, tt] = UMSCHLAG[x.id];
       return h("a.band", { href: "#lernen/" + x.id }, h("div.minicover", { style: `--f:${f};--t:${tt}` }, umschlagBild(x.id)),
-        h("div", {}, h("span.klein.leise", {}, x.stufe), h("h3", {}, x.titel), balken(n, alle.length), h("span.klein", {}, T(`${n} von ${alle.length} Lektionen · ca. ${min} Min.`, `${n} of ${alle.length} lessons · approx. ${min} min`)), (tests[x.id] || 0) >= 70 && h("span.fertig", {}, T("Test bestanden", "Test passed")))); })),
+        h("div", {}, h("span.klein.leise", {}, x.stufe), h("h3", {}, x.titel), balken(n, alle.length), h("span.klein", {}, T(`${n} von ${alle.length} Lektionen · ca. ${min} Min.`, `${n} of ${alle.length} lessons · approx. ${min} min`)), ((tests[x.id] || 0) >= 70 || PRUEFUNGEN.some((p) => p.ordner === x.id && p.ehrentitel && pruefungBestanden(p))) && h("span.fertig", {}, T("Test bestanden", "Test passed")))); })),
     h("p.klein.leise", {}, T("Die Inhalte orientieren sich an Themen des CFA-Programms, sind aber eigenständig geschrieben. Es besteht keine Verbindung zum CFA Institute. Für die Prüfung brauchst du zusätzlich das offizielle Material und viele Übungsaufgaben.", "The content follows topics of the CFA Program but is written independently. There is no affiliation with CFA Institute. For the exam you also need the official material and plenty of practice questions."))];
 }
 function dungeonBereich() {
@@ -254,37 +262,51 @@ function ordnerSeite(o) {
     h("a.klein", { href: "#lernen/einheiten" }, T("Alle Ordner", "All folders")),
     h("div.titelzeile", { style: "margin-top:14px" }, h("div", {}, h("h1", {}, o.titel), h("p.leise", { style: "margin-top:8px" }, o.text), balken(n, alle.length), h("p.leise", {}, T(`${n} von ${alle.length} Lektionen abgeschlossen`, `${n} of ${alle.length} lessons completed`))),
       l && h("a.knopf", { href: "#lernen/" + l.id }, n ? T("Weiterlernen", "Continue") : T("Ordner starten", "Start folder"))),
-    ...o.kapitel.map(([titel, ids]) => h("section.modul", {}, h("div", {}, h("h2", {}, titel), h("p.leise.klein", { style: "margin-top:6px" }, T(`${ids.filter((i) => gelernt.has(i)).length} von ${ids.length} gelernt`, `${ids.filter((i) => gelernt.has(i)).length} of ${ids.length} learned`))),
-      h("ul", {}, ids.map(lektion).map((x) => h("li", {}, h("a", { href: "#lernen/" + x.id },
-        h("h3", {}, x.titel), gelernt.has(x.id) ? h("span.fertig", {}, T("Gelernt", "Learned")) : h("span.klein.leise", {}, `${x.dauer} min`), h("p", {}, x.kurz))))))),
-    h("section.modul", {}, h("div", {}, h("h2", {}, T("Abschlusstest", "Final test")), best != null && h("p.leise.klein", { style: "margin-top:6px" }, T(`Bestes Ergebnis: ${best} %`, `Best result: ${best}%`))),
+    ...o.kapitel.map(([titel, ids, nr]) => h("section.modul", {}, h("div", {}, h("span.klein.leise", {}, T("Stufe ", "Stage ") + nr + ": " + LERNSTUFEN[nr - 1].titel), h("h2", {}, titel), h("p.leise.klein", { style: "margin-top:6px" }, T(`${ids.filter((i) => gelernt.has(i)).length} von ${ids.length} gelernt`, `${ids.filter((i) => gelernt.has(i)).length} of ${ids.length} learned`))),
+      lektionsListe(ids))),
+    PRUEFUNGEN.some((p) => p.ordner === o.id) ? h("section.modul", {}, h("div", {}, h("h2", {}, T("Prüfungen", "Exams"))), h("div", {}, PRUEFUNGEN.filter((p) => p.ordner === o.id).map(pruefungZeile)))
+    : h("section.modul", {}, h("div", {}, h("h2", {}, T("Abschlusstest", "Final test")), best != null && h("p.leise.klein", { style: "margin-top:6px" }, T(`Bestes Ergebnis: ${best} %`, `Best result: ${best}%`))),
       h("div", { style: "padding:0 16px" }, h("p", {}, T(`${TESTFRAGEN} zufällige Fragen aus diesem Ordner, ohne Hilfe. Ab 70 % hast du bestanden.`, `${TESTFRAGEN} random questions from this folder, no help. You pass with 70% or more.`)), h("a.knopf", { href: "#lernen/test-" + o.id, style: "margin-top:14px" }, best == null ? T("Test starten", "Start test") : T("Test wiederholen", "Retake test")))),
   ];
 }
 
 const TESTFRAGEN = 12;
-// Fragebogen mit Auswertung am Ende, für Abschlusstest und Training. Eine Frage = Quizfrage + { l: Lektion, key }
-function fragenBlatt({ zurueck, titel, text, fragen, ergebnis, beiErgebnis, neu: nochmal }) {
+// Fragebogen mit Auswertung am Ende, für Tests, Training, Wiederholung und Prüfungen.
+// Eine Frage = Quizfrage oder Rechenaufgabe (typ "zahl") + { l: Lektion, key }. Mit "minuten" läuft eine Uhr.
+function fragenBlatt({ zurueck, titel, text, fragen, ergebnis, beiErgebnis, neu: nochmal, minuten, lernplan: mitPlan }) {
   const wahl = new Map(), status = h("p", { role: "status" }, T(`0 von ${fragen.length} beantwortet`, `0 of ${fragen.length} answered`)), weiter = h("div.knopfreihe"), lohn = h("div");
   const bloecke = fragen.map((q, i) => {
     const info = h("div.klein", { style: "margin-top:10px" });
-    const optionen = mische(q.a.map((a, k) => ({ a, k }))).map(({ a, k }) => ({ k, el: h("label.antwort.wahl", {}, h("input", { type: "radio", name: "f" + i, onchange: () => { wahl.set(i, k); status.textContent = T(`${wahl.size} von ${fragen.length} beantwortet`, `${wahl.size} of ${fragen.length} answered`); } }), h("span", {}, a)) }));
-    return { el: h("fieldset", {}, h("legend", {}, `${i + 1}. ${q.f}`), optionen.map((x) => x.el), info), optionen, info, q };
+    const zaehle = () => { status.textContent = T(`${wahl.size} von ${fragen.length} beantwortet`, `${wahl.size} of ${fragen.length} answered`); };
+    if (q.typ === "zahl") {
+      const { feld, el } = zahlFeld(q, () => { deuteZahl(feld.value).length ? wahl.set(i, feld.value) : wahl.delete(i); zaehle(); });
+      return { el: h("fieldset", {}, h("legend", {}, `${i + 1}. ${q.f} `, h("span.leise.klein", {}, rundung(q))), el, info), info, q, richtig: () => wahl.has(i) && stimmt(q, wahl.get(i)),
+        zeige: (ok) => { feld.disabled = true; el.classList.add(ok ? "richtig" : "falsch"); info.append(loesungsweg(q)); } };
+    }
+    const optionen = mische(q.a.map((a, k) => ({ a, k }))).map(({ a, k }) => ({ k, el: h("label.antwort.wahl", {}, h("input", { type: "radio", name: "f" + i, onchange: () => { wahl.set(i, k); zaehle(); } }), h("span", {}, a)) }));
+    return { el: h("fieldset", {}, h("legend", {}, `${i + 1}. ${q.f}`), optionen.map((x) => x.el), info), info, q, richtig: () => wahl.get(i) === q.r,
+      zeige: () => optionen.forEach(({ k, el }) => { el.querySelector("input").disabled = true; if (k === q.r) el.classList.add("richtig"); else if (k === wahl.get(i)) el.classList.add("falsch"); }) };
   });
-  const abgeben = h("button.knopf", { type: "button", onclick: () => {
-    if (wahl.size < fragen.length) { const n = fragen.length - wahl.size; status.textContent = n === 1 ? T("Es fehlt noch eine Antwort.", "One answer is still missing.") : T(`Es fehlen noch ${n} Antworten.`, `${n} answers are still missing.`); bloecke.find((_, i) => !wahl.has(i)).el.scrollIntoView({ block: "center" }); return; }
-    const gut = bloecke.filter(({ q }, i) => wahl.get(i) === q.r).length, p = Math.round(gut / fragen.length * 100);
-    bloecke.forEach(({ optionen, info, q }, i) => {
-      const ok = wahl.get(i) === q.r;
-      optionen.forEach(({ k, el }) => { el.querySelector("input").disabled = true; if (k === q.r) el.classList.add("richtig"); else if (k === wahl.get(i)) el.classList.add("falsch"); });
-      info.append(h("b", {}, ok ? T("Richtig. ", "Correct. ") : T("Falsch. ", "Wrong. ")), q.e + " ", !ok && h("a.zurlektion", { href: "#lernen/" + q.l.id }, T("Nachlesen: ", "Review: ") + q.l.titel) || "");
+  let warnung = false, vorbei = false;
+  const auswerten = (zeitUm) => {
+    if (vorbei) return;
+    if (minuten && !zeitUm && wahl.size < fragen.length && !warnung) { warnung = true; status.textContent = T(`Noch ${fragen.length - wahl.size} offen. Drück noch einmal, um trotzdem abzugeben.`, `${fragen.length - wahl.size} still open. Press again to submit anyway.`); return; }
+    if (!minuten && wahl.size < fragen.length) { const n = fragen.length - wahl.size; status.textContent = n === 1 ? T("Es fehlt noch eine Antwort.", "One answer is still missing.") : T(`Es fehlen noch ${n} Antworten.`, `${n} answers are still missing.`); bloecke.find((_, i) => !wahl.has(i)).el.scrollIntoView({ block: "center" }); return; }
+    vorbei = true; zeituhr?.stopp();
+    const gut = bloecke.filter((b) => b.richtig()).length, p = Math.round(gut / fragen.length * 100);
+    bloecke.forEach(({ zeige: loese, richtig, info, q }) => {
+      const ok = richtig(); loese(ok); notiere(q.key, ok);
+      info.prepend(h("b", {}, ok ? T("Richtig. ", "Correct. ") : T("Falsch. ", "Wrong. ")), q.typ === "zahl" ? "" : q.e + " ", !ok && h("a.zurlektion", { href: "#lernen/" + q.l.id }, T("Nachlesen: ", "Review: ") + q.l.titel) || "");
     });
-    const teile = belohnung(() => { bloecke.forEach(({ q }, i) => { if (wahl.get(i) === q.r) meistere(q.key); }); beiErgebnis?.(p); });
-    status.textContent = ergebnis(gut, p);
-    lohn.append(belohnungsZeile(teile) || "");
+    const teile = belohnung(() => { bloecke.forEach(({ q, richtig }) => { if (richtig()) meistere(q.key); }); beiErgebnis?.(p); });
+    status.textContent = (zeitUm ? T("Die Zeit ist um. ", "Time is up. ") : "") + ergebnis(gut, p);
+    lohn.append(belohnungsZeile(teile) || "", mitPlan ? lernplan(bloecke.filter((b) => !b.richtig()).map((b) => b.q)) : "");
+    if (zeitUm) status.scrollIntoView({ block: "center" });
     abgeben.remove(); weiter.append(h("button.knopf", { type: "button", onclick: () => zeige(true) }, nochmal), h("a.knopf.leise", { href: zurueck[0] }, T("Zurück", "Back")));
-  } }, T("Auswerten", "Check answers"));
-  return [h("article.lektion", {}, h("a.klein", { href: zurueck[0] }, zurueck[1]), h("h1", {}, titel), h("p.kurz", {}, text),
+  };
+  const abgeben = h("button.knopf", { type: "button", onclick: () => auswerten(false) }, minuten ? T("Abgeben", "Submit") : T("Auswerten", "Check answers"));
+  const zeituhr = minuten ? uhrLeiste(minuten, () => auswerten(true)) : null;
+  return [h("article.lektion", {}, h("a.klein", { href: zurueck[0] }, zurueck[1]), h("h1", {}, titel), h("p.kurz", {}, text), zeituhr?.el,
     bloecke.map((b) => b.el), h("div.weiter", {}, status, abgeben, weiter), lohn)];
 }
 function testSeite(o) {
@@ -357,7 +379,7 @@ function rechner(r) {
   return el;
 }
 
-function quiz(l, fertig) {
+function quiz(l, versuche) {
   const richtig = new Set();
   return l.quiz.map((q, i) => {
     const info = h("p", { "aria-live": "polite", style: "margin-top:10px" });
@@ -366,9 +388,8 @@ function quiz(l, fertig) {
       if (k === q.r) {
         e.currentTarget.classList.add("richtig"); knoepfe.forEach((b) => { b.disabled = true; });
         info.textContent = T("Richtig. ", "Correct. ") + q.e; richtig.add(i);
-        const teile = belohnung(() => { if (erster) meistere(l.id + ":" + i); if (richtig.size === l.quiz.length) merke(l.id); });
+        const teile = belohnung(() => { if (erster) meistere(l.id + ":" + i); if (richtig.size === l.quiz.length) versuche(true); });
         if (teile.length) info.after(belohnungsZeile(teile));
-        if (richtig.size === l.quiz.length) fertig();
       } else { erster = false; e.currentTarget.classList.add("falsch"); e.currentTarget.disabled = true; info.textContent = T("Das stimmt nicht. Versuch es noch einmal.", "That’s not right. Try again."); }
     } }, a));
     return h("fieldset", {}, h("legend", {}, q.f), knoepfe, info);
@@ -381,15 +402,26 @@ function lektionSeite(id) {
   const text = h("div.text"); text.innerHTML = l.inhalt; // eigener, fester Inhalt aus lektionen.js
   const o = ordnerVon(id), alle = lektionenIn(o), folge = alle[alle.indexOf(l) + 1];
   sichere("ordner", o.id);
-  const status = h("span.leise", { role: "status" }, gelernt.has(id) ? T("Diese Lektion hast du abgeschlossen.", "You have completed this lesson.") : T("Beantworte alle Fragen richtig, um die Lektion abzuschließen.", "Answer every question correctly to complete the lesson."));
+  const rechnen = aufgabenVon(id), offeneAufgaben = () => rechnen.filter((_, j) => !gemeistert.has(id + "#" + j)).length;
+  const status = h("span.leise", { role: "status" }, gelernt.has(id) ? T("Diese Lektion hast du abgeschlossen.", "You have completed this lesson.") : rechnen.length ? T("Löse alle Rechenaufgaben und Fragen, um die Lektion abzuschließen.", "Solve all calculations and questions to complete the lesson.") : T("Beantworte alle Fragen richtig, um die Lektion abzuschließen.", "Answer every question correctly to complete the lesson."));
+  let quizFertig = l.quiz.every((_, i) => gemeistert.has(id + ":" + i));
+  // Abgeschlossen ist eine Lektion, wenn Quiz und Rechenaufgaben gelöst sind
+  const versuche = (quizGerade) => {
+    quizFertig ||= quizGerade === true; if (gelernt.has(id)) return;
+    const n = offeneAufgaben();
+    if (quizFertig && !n) { merke(id); planeLektion(id); status.textContent = T("Geschafft. Die Lektion ist abgeschlossen.", "Done. The lesson is complete."); }
+    else if (quizFertig) status.textContent = n === 1 ? T("Es fehlt noch eine Rechenaufgabe.", "One calculation is still missing.") : T(`Es fehlen noch ${n} Rechenaufgaben.`, `${n} calculations are still missing.`);
+    else if (!n) status.textContent = T("Jetzt fehlen nur noch die Fragen.", "Only the questions are left.");
+  };
   return [h("article.lektion", {},
     h("a.klein", { href: "#lernen/" + o.id }, `${o.titel}: ${o.kapitel.find((k) => k[1].includes(id))[0]}`),
     h("h1", {}, l.titel), h("p.kurz", {}, l.kurz), text,
     h("section.block", {}, h("h2", {}, T("Die Formel", "The formula")), h("div.formel", {}, l.formel.map((f) => /[=≈→]/.test(f) && !/^(r|g|E|rₑ|a, b|S|X₁|z) ?[,=]? ?(=|,|Working)/.test(f) ? h("b", {}, f) : h("span.klein.leise", {}, f)))),
     l.rechner && h("section.block", {}, h("h2", {}, l.rechner.titel), rechner(l.rechner)),
+    rechnen.length > 0 && aufgabenBlock(id, versuche),
     buchTipp(id),
-    h("section.block", {}, h("h2", {}, T("Teste dich", "Test yourself")), quiz(l, () => { status.textContent = T("Geschafft. Die Lektion ist abgeschlossen.", "Done. The lesson is complete."); })),
-    h("div.weiter", {}, status, folge ? h("a.knopf", { href: "#lernen/" + folge.id }, T("Weiter: ", "Next: ") + folge.titel) : h("a.knopf", { href: "#lernen/test-" + o.id }, T("Zum Abschlusstest", "To the final test"))))];
+    h("section.block", {}, h("h2", {}, T("Teste dich", "Test yourself")), quiz(l, versuche)),
+    h("div.weiter", {}, status, folge ? h("a.knopf", { href: "#lernen/" + folge.id }, T("Weiter: ", "Next: ") + folge.titel) : h("a.knopf", { href: "#lernen/" + (PRUEFUNGEN.some((p) => p.ordner === o.id) ? "pruefung-" + PRUEFUNGEN.findLast((p) => p.ordner === o.id).id : "test-" + o.id) }, T("Zum Abschlusstest", "To the final test"))))];
 }
 
 function lernRoute(arg = "") {
@@ -408,6 +440,10 @@ function lernInhalt(arg) {
   const skill = SKILLS.find((x) => "training-" + x.id === arg), nummer = /^(dungeon|duell)-(\d{1,2})$/.exec(arg);
   if (arg.startsWith("duell-") || arg.startsWith("dungeon-")) { const n = nummer ? nummer[2] - 1 : -1; return nummer?.[1] === "duell" && n >= 0 && n < ALLE_ETAGEN ? duellSeite(n) : nummer?.[1] === "dungeon" && n >= 0 && n < DUNGEONS.length ? dungeonSeite(n) : dungeonBereich(); }
   if (skill) return trainingSeite(skill);
+  const pr = PRUEFUNGEN.find((x) => "pruefung-" + x.id === arg);
+  if (pr) return pruefungSeite(pr);
+  if (arg === "wiederholen") return wiederholenSeite();
+  if (/^stufe-[123]$/.test(arg)) return stufenSeite(+arg.slice(6));
   const o = ORDNER.find((x) => x.id === arg), t = ORDNER.find((x) => "test-" + x.id === arg);
   return o ? ordnerSeite(o) : t ? testSeite(t) : lektionSeite(arg);
 }
