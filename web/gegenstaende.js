@@ -108,14 +108,20 @@ const FORMEN = {
 };
 function tuch(m, f) { m.schlauch(Array.from({ length: 17 }, (_, i) => { const w = i / 16 * 6.2832; return [Math.sin(w) * .74, 8.22 - Math.cos(w) * .1, Math.cos(w) * .64 - .04]; }), [[.2, .24], [.22, .25]], f, { nu: 12, nv: 44, oben: [0, 1, 0] }); }
 
+const HAARVOLUMEN = { 2: [.14, .24], 3: [0, .5], 4: [.03, .08], 5: [0, .08], 6: [.03, .2], 7: [.15, .26], 8: [.05, .3], 10: [.12, .28], 11: [.14, .24], 12: [.17, .36], 13: [.06, .16], 14: [.2, .4] };
 // Baut einen Gegenstand in das Netz ein
 function baueGegenstand(m, id, a) {
   const x = gegenstand(id); if (!x || x.kleid) return; // Kleidung steckt schon in der Figur
   m.leuchtAb = m.v.length / 11;
-  const bau = () => FORMEN[id](m, { a, g: [-1.6 * (a.outfit === 4 ? .88 : 1), 4.28, .34], ab: a.frisur === 3 ? .07 : a.frisur === 5 ? .26 : .31 });
+  const bau = () => {
+    const von = m.v.length; FORMEN[id](m, { a, g: [-1.6 * (a.outfit === 4 ? .88 : 1), 4.28, .34], ab: a.frisur === 23 ? .07 : a.frisur === 25 ? .26 : .31 });
+    // Volle Frisuren: Bänder und Kopfhörer sitzen weiter außen, alles andere auf dem Kopf sitzt höher
+    const [weit, hoch] = x.platz === "kopf" && HAARVOLUMEN[a.frisur] || [0, 0], band = ["stirnband", "plattenband", "kopfhoerer"].includes(id);
+    if (weit || hoch) for (let i = von; i < m.v.length; i += 11) { if (band) { m.v[i] *= 1 + weit; m.v[i + 2] *= 1 + weit; if (id === "kopfhoerer") m.v[i + 1] += Math.max(0, m.v[i + 1] - KOPF) * (hoch * .6); } else m.v[i + 1] += hoch; }
+  };
   x.platz === "kopf" || x.platz === "gesicht" ? vergroessere(m, bau) : bau();
 }
-const UNSICHTBAR = "#010203", puppe = (x) => ({ haut: 0, haar: 0, frisur: 3, outfit: x.kleid[0], farbe: x.kleid[1], extra: 0, puppe: true });
+const UNSICHTBAR = "#010203", puppe = (x) => ({ haut: 0, haar: 0, frisur: 23, outfit: x.kleid[0], farbe: x.kleid[1], extra: 0, puppe: true });
 // Einzelner Gegenstand für Inventar und Beute, um seine Mitte gelegt
 function baueEinzeln(id) {
   const x = gegenstand(id); if (x.kleid) { // Kleidung an einer unsichtbaren Figur: ohne Kopf und Hände

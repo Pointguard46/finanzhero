@@ -87,10 +87,10 @@ function wiederholungKarte() {
 }
 function wiederholenSeite() {
   const w = wiederholung(), faellig = faellige();
-  if (!faellig.length) return [h("a.klein", { href: "#lernen/einheiten" }, T("Zu den Lerneinheiten", "To the lessons")), h("h1", {}, T("Alles wiederholt", "All caught up")), h("p", { style: "margin-top:16px" }, T("Heute ist keine Frage mehr fällig.", "No more questions are due today."))];
+  if (!faellig.length) return [h("a.klein", { href: "#lernen" }, T("Zur Lernübersicht", "To the learning overview")), h("h1", {}, T("Alles wiederholt", "All caught up")), h("p", { style: "margin-top:16px" }, T("Heute ist keine Frage mehr fällig.", "No more questions are due today."))];
   // Am längsten Überfälliges zuerst
   const fragen = mische(faellig).sort((a, b) => (w[a]?.[1] ?? 0) - (w[b]?.[1] ?? 0)).slice(0, WDH_MENGE).map(frageZu);
-  return fragenBlatt({ zurueck: ["#lernen/einheiten", T("Lerneinheiten", "Lessons")], titel: T("Wiederholen", "Review"), fragen, neu: T("Nächste Runde", "Next round"),
+  return fragenBlatt({ zurueck: ["#lernen", T("Lernen", "Learn")], titel: T("Wiederholen", "Review"), fragen, neu: T("Nächste Runde", "Next round"),
     text: T("Was du kannst, kommt in immer größeren Abständen wieder: nach 3, 7, 16, 35 und 90 Tagen. Was nicht sitzt, kommt morgen noch einmal.", "What you know comes back at growing intervals: after 3, 7, 16, 35 and 90 days. What you miss returns tomorrow."),
     ergebnis: (gut) => T(`${gut} von ${fragen.length} richtig. ${faellige().length ? `Heute noch fällig: ${faellige().length}.` : "Für heute ist alles wiederholt."}`, `${gut} of ${fragen.length} correct. ${faellige().length ? `Still due today: ${faellige().length}.` : "All reviewed for today."}`) });
 }
@@ -154,7 +154,7 @@ const lektionsListe = (ids) => h("ul", {}, ids.map(lektion).map((x) => h("li", {
   gelernt.has(x.id) ? h("span.fertig", {}, T("Gelernt", "Learned")) : h("span.klein.leise", {}, `${x.dauer} min`), h("p", {}, x.kurz)))));
 function stufenSeite(nr) {
   const x = LERNSTUFEN[nr - 1], ls = stufenLektionen(nr), n = ls.filter((l) => gelernt.has(l.id)).length, pr = PRUEFUNGEN.filter((p) => p.stufe === nr);
-  return [h("a.klein", { href: "#lernen/einheiten" }, T("Zum Lernpfad", "To the learning path")),
+  return [h("a.klein", { href: "#lernen" }, T("Zum Lernpfad", "To the learning path")),
     h("div", { style: "margin-top:14px" }, h("h1", {}, T("Stufe ", "Stage ") + nr + ": " + x.titel), h("p.leise", { style: "margin-top:8px" }, x.text), balken(n, ls.length), h("p.leise", {}, T(`${n} von ${ls.length} Lektionen abgeschlossen`, `${n} of ${ls.length} lessons completed`))),
     nr === 3 && h("p", { style: "margin-top:16px" }, T("Bisher ist „Anleihen und Zinsen“ bis zum Profi-Niveau ausgebaut. Die anderen Fächer folgen nach demselben Muster.", "So far, “Bonds and interest rates” goes all the way to pro level. The other subjects will follow the same pattern.")),
     ...kapitelIn(nr).map((k) => h("section.modul", {}, h("div", {}, h("span.klein.leise", {}, k.o.titel), h("h2", {}, k.titel)), lektionsListe(k.ids))),

@@ -27,8 +27,8 @@ mark{background:linear-gradient(transparent 8%,var(--marker) 8% 92%,transparent 
 
 /* Kopf: blaues Band, der offene Bereich ist ein schräger Reiter aus Papier */
 .kopf{position:sticky;top:0;z-index:5;display:flex;align-items:flex-end;gap:0 36px;padding:0 max(4vw,16px);background:var(--blau);color:#fff;min-height:66px}
-.marke{font:400 2rem/1 var(--titel);text-decoration:none;align-self:center;transform:skewX(-8deg);display:inline-flex;align-items:center;gap:10px}
-.markenbild{width:44px;height:44px;border-radius:22.5%;border:2px solid var(--tinte);box-shadow:3px 3px 0 var(--tinte);transform:skewX(8deg);flex:none}
+.marke{align-self:center;flex:none;line-height:0}
+.schriftzug{display:block;height:32px;width:auto;overflow:visible}
 .kopf nav{display:flex;gap:2px;align-self:flex-end}
 .kopf nav a{position:relative;isolation:isolate;padding:12px 26px 13px;text-decoration:none;font:400 1.25rem/1.2 var(--titel)}
 .kopf nav a::before{content:"";position:absolute;inset:0;z-index:-1;transform:skewX(-14deg)}
@@ -179,7 +179,7 @@ button.fach{cursor:pointer}button.fach:hover{background:var(--grund)}.fach.episc
 @media (max-width:1100px){.spielkarte>a{-webkit-mask:linear-gradient(#000 78%,transparent);mask:linear-gradient(#000 78%,transparent)}.spielkarte{grid-template-columns:230px minmax(0,1fr)}.spielkarte::before{background:repeating-conic-gradient(at 115px 34%,#2323ff 0 5deg,transparent 5deg 12deg)}.spielkarte>div{padding-right:20px}.spielkarte .radar{grid-column:1/-1;max-width:400px;margin:0 auto;padding:0 14px 20px}.skills{grid-template-columns:repeat(2,minmax(0,1fr))}.ordner{grid-template-columns:repeat(2,minmax(0,1fr))}.umschlag{aspect-ratio:1/1.15}.kurse{grid-template-columns:repeat(2,minmax(0,1fr))}.zwei{grid-template-columns:minmax(0,1fr)}.seite{position:static;order:-1}}
 @media (max-width:860px){.modul,.dungeons,.vorbereitung,.profil{grid-template-columns:minmax(0,1fr);gap:24px}.profil .buehne{max-width:400px}.inventar{grid-template-columns:240px minmax(0,1fr);gap:24px}}
 @media (max-width:620px){
-.kopf{flex-wrap:wrap;gap:0 12px;padding-top:10px}.marke{font-size:1.7rem;gap:8px}.markenbild{width:36px;height:36px}.kopf nav{order:3;width:100%;margin-top:8px}.kopf nav a{flex:1;text-align:center;padding:10px 4px}#stand{display:none}
+.kopf{flex-wrap:wrap;gap:0 12px;padding-top:10px}.schriftzug{height:29px}.kopf nav{order:3;width:100%;margin-top:8px}.kopf nav a{flex:1;text-align:center;padding:10px 4px}#stand{display:none}
 .splash{grid-template-columns:minmax(0,1fr);min-height:0}.splash::before{background:repeating-conic-gradient(from 2deg at 62% 66%,var(--strahl) 0 1.8deg,transparent 1.8deg 5deg);-webkit-mask:none;mask:none}.splashtext{padding-bottom:0}.blase{margin-top:8px;font-size:1rem}.blase::before{right:24%;top:auto;bottom:-35px;border-width:35px 0 0 30px;border-color:#17100e transparent transparent}.blase::after{right:calc(24% + 4px);top:auto;bottom:-26px;border-width:27px 0 0 22px;border-color:#fffaf6 transparent transparent}.splashfigur{height:330px;margin-top:14px}.splashfigur .avatar{height:430px;margin-bottom:-110px}.gebirge{height:38%}
 .kurs{min-height:132px;padding:10px 10px 0}.kurs svg{width:calc(100% + 20px);margin-inline:-10px}.kurs .wert{font-size:1.5rem}.themen{grid-template-columns:minmax(0,1fr)}.meldung{grid-template-columns:minmax(0,1fr)}
 .spielkarte{grid-template-columns:minmax(0,1fr)}.spielkarte>a{height:260px}.spielkarte .avatar{height:470px;margin-top:-28px}.spielkarte::before{background:repeating-conic-gradient(at 50% 130px,#2323ff 0 5deg,transparent 5deg 12deg);-webkit-mask:linear-gradient(#000 180px,transparent 300px);mask:linear-gradient(#000 180px,transparent 300px)}.spielkarte>div{padding:0 18px 8px}
@@ -202,15 +202,12 @@ button.steinfach{cursor:pointer;background:radial-gradient(circle at 50% 34%,col
 .anzeige{position:absolute;inset:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:18px;align-items:start;padding:14px 16px 30px;background:linear-gradient(rgba(6,7,16,.8),transparent)}
 .anzeige .punktestand{font-size:clamp(1.4rem,4.5vw,2.2rem);line-height:1.1}.leben b{display:block;overflow-wrap:anywhere;hyphens:auto;line-height:1.25}.leben.rechts{text-align:right}
 .lebensbalken{height:14px;margin-top:6px;border:2px solid #fff;border-radius:5px;background:#3a1420;overflow:hidden;display:flex}.rechts .lebensbalken{justify-content:flex-end}.lebensbalken i{background:#4fd07a;transition:width .45s ease-out}.lebensbalken .knapp{background:#ff5a4a}
-.ansage{position:absolute;left:50%;top:19%;transform:translateX(-50%);text-align:center;opacity:0;margin:0;padding:8px 20px;background:rgba(8,9,20,.86);white-space:nowrap}.ansage b{display:block;font:400 1.6rem/1.2 var(--titel)}.ansage.da{opacity:1}
 .kampfleiste{min-height:48px;margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:10px}.tonknopf[aria-pressed=false]{opacity:.6;text-decoration:line-through}
-@media (prefers-reduced-motion:no-preference){.ansage.da{animation:ansage 1.7s ease-out both}@keyframes ansage{0%{opacity:0;transform:translateX(-50%) scale(1.5)}12%,80%{opacity:1;transform:translateX(-50%) scale(1)}100%{opacity:0;transform:translateX(-50%)}}}
-@media (max-width:620px){.anzeige{gap:10px;padding:10px 10px 24px}.leben b{font-size:14px}.lebensbalken{height:12px}.ansage{top:22%;padding:6px 14px;font-size:14px}.ansage b{font-size:1.05rem}}
-.ergebnis{position:absolute;left:0;right:0;top:20%;padding:14px 12px 18px;text-align:center;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(6,7,16,.86) 22%,rgba(6,7,16,.86) 78%,transparent)}.ergebnis.da{opacity:1}
+@media (max-width:620px){.anzeige{gap:10px;padding:10px 10px 24px}.leben b{font-size:14px}.lebensbalken{height:12px}}
+.ergebnis{position:absolute;left:0;right:0;bottom:9%;padding:14px 12px 18px;text-align:center;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(6,7,16,.86) 22%,rgba(6,7,16,.86) 78%,transparent)}.ergebnis.da{opacity:1}
 .ergebnis b{display:block;font:400 clamp(2.4rem,9vw,4.4rem)/1.05 var(--titel)}.ergebnis span{display:block;margin-top:6px;font-weight:600}
 .ergebnis.sieg b{color:#ffd84a}.ergebnis.niederlage b{color:#ff6b5c}
 @media (prefers-reduced-motion:no-preference){.ergebnis.da b{animation:ergebnis .45s cubic-bezier(.2,.9,.3,1) both}@keyframes ergebnis{from{opacity:0;transform:scale(1.9)}to{opacity:1;transform:none}}}
-@media (min-width:621px){.ergebnis{top:26%}.ergebnis.niederlage{right:37%}.ergebnis.sieg{left:37%}.ergebnis.niederlage b{font-size:3.7rem}}
 
 /* Lesen: Bücherregal mit gezeichneten Umschlägen */
 .regalfilter{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 8px}.regalfilter .knopf[aria-pressed=true]{background:var(--knopf);color:var(--knopf-text)}
@@ -262,9 +259,9 @@ a.naechste:hover .knopf::before{background:var(--s1)}
 @media (max-width:440px){.bereichswahl b{font-size:.9rem;overflow-wrap:anywhere;hyphens:auto}.bereichswahl button{padding:9px 8px}}
 @media (max-width:760px){.dungeonkarte:not(:has(.avatar))>div{padding-top:130px}}
 .anprobe{display:flex;gap:12px;align-items:flex-start;margin:14px 0 4px;padding:12px 14px;border:3px dashed var(--s1);cursor:pointer;max-width:62ch}.anprobe input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--s1);flex:none}.anprobe b,.anprobe small{display:block}.anprobe small{color:var(--leise)}
-@media (max-width:560px){.marke{font-size:1.3rem;gap:6px}.markenbild{width:32px;height:32px}}
-@media (max-width:400px){.marke{font-size:1.12rem}.markenbild{width:28px;height:28px;box-shadow:2px 2px 0 var(--tinte)}}
-.neuzeichen{display:none}@media (max-width:440px){.neutext{display:none}.neuzeichen{display:inline;font-size:1.25rem;line-height:1}#neu{padding:8px 14px}.stand{gap:10px}}
+@media (max-width:560px){.schriftzug{height:28px}}
+@media (max-width:400px){.schriftzug{height:24px}}@media (max-width:350px){.schriftzug{height:22px}}
+.neuzeichen{display:none}@media (max-width:479px){.neutext{display:none}.neuzeichen{display:inline;font-size:1.25rem;line-height:1}#neu{padding:8px 14px}.stand{gap:10px}}
 /* Lernbereich mit seitlichem Menü */
 .lernlayout{display:grid;grid-template-columns:clamp(180px,22vw,230px) minmax(0,1fr);gap:clamp(20px,3vw,36px);align-items:start}
 .seitenmenue{position:sticky;top:96px;display:flex;flex-direction:column;gap:10px}
@@ -365,5 +362,10 @@ a.naechste:hover .knopf::before{background:var(--s1)}
 
 /* Kopfzeile in mittleren Breiten: erst kompakter in einer Zeile, darunter Menü in eigener Zeile */
 .marke,.kopf nav a,.kopf .knopf,#stand{white-space:nowrap}.marke,.stand{flex:none}
-@media (min-width:781px) and (max-width:1060px){.kopf{gap:0 18px}.marke{font-size:1.7rem;gap:8px}.markenbild{width:38px;height:38px}.kopf nav a{padding:12px 17px 13px}#stand,.neutext{display:none}.neuzeichen{display:inline;font-size:1.25rem;line-height:1}.stand{gap:12px}}
+@media (min-width:781px) and (max-width:1060px){.kopf{gap:0 18px}.schriftzug{height:28px}.kopf nav a{padding:12px 17px 13px}#stand,.neutext{display:none}.neuzeichen{display:inline;font-size:1.25rem;line-height:1}.stand{gap:12px}}
 @media (min-width:621px) and (max-width:780px){.kopf{flex-wrap:wrap;gap:0 12px;padding-top:10px}.kopf nav{order:3;width:100%;margin-top:8px}.kopf nav a{flex:1;text-align:center;padding:10px 4px}}
+.bereichskopf>.bereichsnr{flex:none}.bereichskopf>div{min-width:0}
+.buchtext{min-width:0}.buchtext h3,.buchtext p,.passt{overflow-wrap:break-word;hyphens:auto}@media (max-width:340px){.buch{grid-template-columns:80px minmax(0,1fr)}.buchtext h3{font-size:1.1rem}.buchtext .knopf{padding-inline:10px}}
+/* Lange Wörter in Schlagzeilen trennen, statt über den Rand zu laufen */
+main h3,main h3 a{overflow-wrap:anywhere;hyphens:auto;-webkit-hyphens:auto}
+@media (min-width:561px){main h3,main h3 a{hyphens:manual;-webkit-hyphens:manual}}

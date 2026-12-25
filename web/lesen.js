@@ -125,9 +125,9 @@ function lesenSeite() {
     const zeigen = BUECHER.filter((b) => leseFilter === "alle" || (leseFilter === "merk" ? st.merk.includes(b.id) : b.ordner === leseFilter));
     const gruppen = leseFilter === "merk" ? [[T("Gemerkt", "Saved"), zeigen]] : STUFEN.map((x) => [stufeName(x), zeigen.filter((b) => b.stufe === x)]);
     seite.replaceChildren(...[
-      h("div.titelzeile", {}, h("div", {}, h("h1", {}, T("Lesen", "Reading")),
-        balken(st.gelesen.filter((id) => BUECHER.some((b) => b.id === id)).length, BUECHER.length),
-        h("p.leise", {}, T(`${st.gelesen.length} von ${BUECHER.length} Büchern gelesen. Ausgewählte Klassiker zu jedem Lernordner, vom Einstieg bis zum Profi.`, `${st.gelesen.length} of ${BUECHER.length} books read. Selected classics for every learning folder, from beginner to pro.`)))),
+      bereichsKopf("03", T("Lesen", "Reading"), T("Ausgewählte Klassiker zu jedem Lernordner, vom Einstieg bis zum Profi.", "Selected classics for every learning folder, from beginner to pro.")),
+      h("div", {}, balken(st.gelesen.filter((id) => BUECHER.some((b) => b.id === id)).length, BUECHER.length),
+        h("p.leise", {}, T(`${st.gelesen.length} von ${BUECHER.length} Büchern gelesen`, `${st.gelesen.length} of ${BUECHER.length} books read`))),
       h("div.regalfilter", { role: "group", "aria-label": T("Bücher filtern", "Filter books") }, filter.map(([id, name]) =>
         h("button.knopf.leise", { type: "button", "aria-pressed": String(leseFilter === id), onclick: () => { leseFilter = id; neu(); } }, name))),
       zeigen.length === 0 && h("p.leer", {}, T("Deine Merkliste ist noch leer. Tippe bei einem Buch auf „Merken“.", "Your saved list is empty. Tap “Save” on a book.")),
@@ -144,5 +144,5 @@ function buchTipp(id) {
   const b = BUECHER.find((x) => x.lektionen[0] === id) || BUECHER.find((x) => x.lektionen.includes(id));
   if (!b) return null;
   return h("section.block.buchtipp", {}, h("h2", {}, T("Zum Weiterlesen", "Further reading")),
-    h("a.buchtipplink", { href: "#lesen" }, buchUmschlag(b, true), h("span", {}, h("b", {}, b.titel), h("span.klein.leise", {}, `${b.autor} · ${spracheName(b.sprache)}`), h("span.klein", {}, b.text))));
+    h("a.buchtipplink", { href: "#lernen/lesen" }, buchUmschlag(b, true), h("span", {}, h("b", {}, b.titel), h("span.klein.leise", {}, `${b.autor} · ${spracheName(b.sprache)}`), h("span.klein", {}, b.text))));
 }

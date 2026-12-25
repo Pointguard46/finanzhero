@@ -313,12 +313,12 @@ def days():
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/lektionen.js": ("lektionen.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
          "/icon.png": ("icon.png", "image/png")}
-for _n in ("lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner", "hilfen", "avatar", "gegenstaende", "monster", "dungeons", "szenen", "kampf", "spiel", "lesen", "fach-anleihen", "aufgaben", "akademie"):
+for _n in ("lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner", "hilfen", "avatar", "gegenstaende", "monster", "dungeons", "szenen", "kampf", "film3d", "film", "spiel", "lesen", "fach-anleihen", "aufgaben", "training", "akademie"):
     FILES["/%s.js" % _n] = (_n + ".js", "text/javascript")
 for _n in ("lektionen", "lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner"):
     FILES["/%s-en.js" % _n] = (_n + "-en.js", "text/javascript")
 FILES["/ton.js"] = ("ton.js", "text/javascript")
-for _n in ("treffer", "wucht", "stempel", "klinge", "hieb", "muenzen", "sieg", "niederlage", "stein"):
+for _n in ("hieb1", "hieb2", "hieb3", "schlag1", "schlag2", "schlag3", "schlag4", "klirr1", "klirr2", "klirr3", "wucht", "explosion", "blitz", "welle", "fluch", "flamme", "stern", "anstieg", "schnitt", "augen", "boss", "flug", "schlittern", "karte", "sieg", "niederlage", "muenzen", "stein", "musik-auftakt", "musik-kampf", "musik-boss", "musik-finale"):
     FILES["/ton/%s.m4a" % _n] = ("ton/%s.m4a" % _n, "audio/mp4")
 
 

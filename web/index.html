@@ -12,9 +12,9 @@
 </head>
 <body>
 <header class="kopf">
-  <a class="marke" href="#heute"><img class="markenbild" src="icon.png" alt="" width="44" height="44">Finanzhero</a>
+  <a class="marke" href="#heute" aria-label="Finanzhero"><svg class="schriftzug" xmlns="http://www.w3.org/2000/svg" viewBox="-350 0 3676 626" aria-hidden="true"><path fill="#ff4848" d="M60 0C-40 0 -92 40 -124 124C-164 240 -226 356 -350 440C-268 470 -214 468 -160 438C-172 512 -200 566 -254 622C-160 636 -86 606 -30 546C-16 580 -6 592 10 600H40Z"/><path fill="#c41e34" d="M8 84C-40 226 -84 350 -160 438C-172 512 -200 566 -254 622C-130 540 -36 390 8 84Z"/><g transform="translate(48) skewX(-9.1)"><path fill="#fff" d="M0 0H490L457 124H140V236H290L258 350H140V600H0ZM326 180H440V600H326Z"/><g fill="none" stroke-width="114"><path transform="translate(492)" stroke="#fff" d="M50 180V600M50 372C50 280 88 230 159 230S268 280 268 372V600"/><path transform="translate(864)" stroke="#fff" d="M268 180V600M50 390C50 280 88 230 159 230S268 280 268 390S230 550 159 550S50 500 50 390Z"/><path transform="translate(1236)" stroke="#fff" d="M50 180V600M50 372C50 280 88 230 159 230S268 280 268 372V600"/><path transform="translate(1952)" stroke="#fff" d="M50 0V600M50 372C50 280 88 230 159 230S268 280 268 372V600"/><path transform="translate(2324)" stroke="#fff" d="M268 412V390C268 280 230 230 159 230S50 280 50 390S88 550 166 550H290"/><path transform="translate(2692)" stroke="#fff" d="M50 180V600M50 372C50 280 96 230 170 230H222"/><path transform="translate(2968)" stroke="#fff" d="M50 390C50 280 88 230 159 230S268 280 268 390S230 550 159 550S50 500 50 390Z"/></g><path transform="translate(1608)" fill="#fff" d="M-4 176H294V274L148 490H294V600H-4V502L142 286H-4Z"/><path transform="translate(2324)" fill="#fff" d="M60 360H318V432H60Z"/></g></svg></a>
   <nav aria-label="Bereiche">
-    <a href="#heute">Heute</a><a href="#news">News</a><a href="#lernen">Lernen</a><a href="#lesen">Lesen</a>
+    <a href="#heute">Heute</a><a href="#news">News</a><a href="#lernen">Lernen</a><a href="#avatar">Avatar</a>
   </nav>
   <div class="stand"><span id="stand" role="status"></span><div class="sprachwahl" role="group" aria-label="Sprache / Language"><button type="button" data-sprache="de" lang="de" title="Deutsch">DE</button><button type="button" data-sprache="en" lang="en" title="English">EN</button></div><button id="neu" class="knopf leise" type="button" aria-label="Aktualisieren"><span class="neutext">Aktualisieren</span><span class="neuzeichen" aria-hidden="true">↻</span></button></div>
 </header>
@@ -25,7 +25,7 @@
   // Lektionen und Ordner gibt es je Sprache als eigene Datei
   for (const f of ["lektionen", "lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner"]) document.write(`<script src="${f}${EN ? "-en" : ""}.js"><\/script>`);
   // Neue Fächer und Rechenaufgaben enthalten beide Sprachen in einer Datei
-  for (const f of ["fach-anleihen", "aufgaben"]) document.write(`<script src="${f}.js"><\/script>`);
+  for (const f of ["fach-anleihen", "aufgaben", "training"]) document.write(`<script src="${f}.js"><\/script>`);
 </script>
 <script src="avatar.js"></script>
 <script src="gegenstaende.js"></script>
@@ -34,6 +34,8 @@
 <script src="szenen.js"></script>
 <script src="ton.js"></script>
 <script src="kampf.js"></script>
+<script src="film3d.js"></script>
+<script src="film.js"></script>
 <script src="spiel.js"></script>
 <script src="lesen.js"></script>
 <script src="akademie.js"></script>

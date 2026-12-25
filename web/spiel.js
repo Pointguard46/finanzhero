@@ -21,11 +21,13 @@ const DU = T("Du", "You");
 
 // 60 Punkte für abgeschlossene Lektionen, 40 für Fragen, die im ersten Versuch richtig waren.
 // Dazu bis zu 3 Punkte je Vertiefung: halb für den Abschluss, halb für richtige Fragen und Rechenaufgaben
+const trainingGeloest = (skill, set) => TRAINING[skill.id].filter((_, i) => set.has(`training-${skill.id}:${i}`)).length;
 function skillWert(skill, stand) {
   const fertig = skill.lektionen.filter((id) => stand.gelernt.has(id)).length;
   const fragen = skill.lektionen.flatMap((id) => lektion(id).quiz.map((_, i) => id + ":" + i));
   const extra = (skill.vertiefung || []).reduce((x, id) => { const k = schluesselVon(id); return x + (stand.gelernt.has(id) ? 1.5 : 0) + 1.5 * k.filter((f) => stand.gemeistert.has(f)).length / k.length; }, 0);
-  return Math.min(100, Math.round(60 * fertig / skill.lektionen.length + 40 * fragen.filter((f) => stand.gemeistert.has(f)).length / fragen.length + extra));
+  const training = 10 * trainingGeloest(skill, stand.gemeistert) / TRAINING[skill.id].length; // bis zu 10 Punkte obendrauf
+  return Math.min(100, Math.round(60 * fertig / skill.lektionen.length + 40 * fragen.filter((f) => stand.gemeistert.has(f)).length / fragen.length + extra + training));
 }
 const skillWerte = (stand) => Object.fromEntries(SKILLS.map((x) => [x.id, skillWert(x, stand)]));
 const skillLevel = (wert) => Math.min(10, 1 + Math.floor(wert / 10));
@@ -33,8 +35,9 @@ function erfahrung(stand) {
   const lekt = LEKTIONEN.filter((l) => stand.gelernt.has(l.id)).reduce((x, l) => x + l.dauer * 10, 0);
   const fragen = LEKTIONEN.reduce((x, l) => x + l.quiz.filter((_, i) => stand.gemeistert.has(l.id + ":" + i)).length * 10, 0);
   const rechnen = Object.keys(AUFGABEN).reduce((x, id) => x + AUFGABEN[id].filter((_, j) => stand.gemeistert.has(id + "#" + j)).length * 15, 0);
+  const training = SKILLS.reduce((x, s) => x + trainingGeloest(s, stand.gemeistert) * 15, 0);
   const pruefungen = PRUEFUNGEN.filter((p) => (stand.tests["pruefung-" + p.id] || 0) >= 70).length * 300;
-  return lekt + fragen + rechnen + pruefungen + ORDNER.filter((o) => (stand.tests[o.id] || 0) >= 70).length * 200;
+  return lekt + fragen + rechnen + training + pruefungen + ORDNER.filter((o) => (stand.tests[o.id] || 0) >= 70).length * 200;
 }
 const xpFuer = (level) => 50 * level * (level - 1);
 const spielerLevel = (xp) => { let l = 1; while (xpFuer(l + 1) <= xp) l++; return l; };
@@ -73,8 +76,8 @@ const belohnungsZeile = (teile) => teile.length ? h("p.belohnung", {}, teile.map
 // Nur Merkmale der Figur selbst. Kleidung und Accessoires sind Gegenstände aus den Dungeons (gegenstaende.js).
 const AUSSTATTUNG = {
   haut: { name: T("Hautton", "Skin tone"), farben: HAUT },
-  frisur: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Spiky", "Long", "Curls", "Shaved", "Bun", "Headscarf", "Slicked back", "Bob", "Wild mane", "Face-framing strands", "Flame"] : ["Stachelig", "Lang", "Locken", "Rasiert", "Dutt", "Kopftuch", "Zurückgekämmt", "Bob", "Wilde Mähne", "Strähnen im Gesicht", "Flamme"] },
-  haar: { name: T("Haar- oder Tuchfarbe", "Hair or scarf colour"), farben: HAAR },
+  frisur: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Spiky", "Long", "Waves", "Short and sharp", "High ponytail", "Straight fringe", "Slicked back", "Choppy bowl cut", "Lion’s mane", "Face-framing strands", "Gust of wind", "Middle part", "Wolf cut", "Twin tails", "Tousled"] : ["Stachelig", "Lang", "Wellen", "Kurz und kantig", "Hoher Zopf", "Gerader Pony", "Zurückgegelt", "Fransenschnitt", "Löwenmähne", "Strähnen im Gesicht", "Windstoß", "Mittelscheitel", "Wolfsschnitt", "Zwei Zöpfe", "Zerzaust"] },
+  haar: { name: T("Haarfarbe", "Hair colour"), farben: HAAR },
   spitzen: { name: T("Haarspitzen", "Hair tips"), farben: SPITZEN.map((f) => f || "repeating-linear-gradient(45deg,#fffaf6 0 5px,#c9b3a8 5px 10px)") },
   augen: { name: T("Augenfarbe", "Eye colour"), farben: AUGEN },
   augenart: { name: T("Augen", "Eyes"), werte: EN ? ["Normal", "Glowing", "Rune", "Two colours"] : ["Normal", "Leuchtend", "Rune", "Zweifarbig"], ab: [1, 1, 3, 1] },
@@ -129,9 +132,9 @@ function radar(p) {
 }
 function profilKarte() {
   const p = spieler(), i = levelInfo();
-  return h("section.spielkarte", {}, h("a", { href: "#lernen/avatar", "aria-label": T("Zum Avatar", "To avatar") }, avatarBild(p.avatar, p.name, { ganz: true, rahmen: 14.6, breite: 640, lebendig: true })),
+  return h("section.spielkarte", {}, h("a", { href: "#avatar/avatar", "aria-label": T("Zum Avatar", "To avatar") }, avatarBild(p.avatar, p.name, { ganz: true, rahmen: 14.6, breite: 640, lebendig: true })),
     h("div", {}, h("h2", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("p.leise", {}, `Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`), i.el,
-      h("div.knopfreihe", {}, h("a.knopf", { href: "#lernen/avatar" }, "Avatar"), h("a.knopf.leise", { href: "#lernen/skills" }, "Skills"), h("a.knopf.leise", { href: "#lernen/inventar" }, T("Inventar", "Inventory")))),
+      h("div.knopfreihe", {}, h("a.knopf", { href: "#avatar/avatar" }, "Avatar"), h("a.knopf.leise", { href: "#avatar/skills" }, "Skills"), h("a.knopf.leise", { href: "#avatar/inventar" }, T("Inventar", "Inventory")))),
     radar(p));
 }
 
@@ -142,7 +145,7 @@ function dungeonKarte() {
     h("div", {}, h("p.klein", {}, T(`Dungeon ${nr + 1} von ${DUNGEONS.length}`, `Dungeon ${nr + 1} of ${DUNGEONS.length}`)), h("h3", {}, d.name),
       h("div.punkte", { role: "img", "aria-label": T(`${k} von ${ETAGEN} Etagen geschafft`, `${k} of ${ETAGEN} floors cleared`) }, Array.from({ length: ETAGEN }, (_, x) => h(x < k ? "i.an" : "i"))),
       h("p", {}, alle ? T("Alle zehn Dungeons sind geschafft.", "All ten dungeons are cleared.") : h("b", {}, g.boss ? T(`Boss: ${g.name}`, `Boss: ${g.name}`) : T(`Etage ${k + 1}: ${g.name}`, `Floor ${k + 1}: ${g.name}`)), g && h("br"), g && h("span.klein", {}, g.art + ", " + (g.boss ? g.rolle : T("stark in ", "strong in ") + skillName(g.fokus)))),
-      h("div.knopfreihe", {}, h("a.knopf", { href: alle ? "#lernen/arena" : "#lernen/dungeon-" + (nr + 1) }, alle ? T("Zur Arena", "To the arena") : T("Zum Dungeon", "To the dungeon")), g && h("a.knopf.leise", { href: "#lernen/duell-" + (e + 1) }, T("Direkt antreten", "Fight now")))));
+      h("div.knopfreihe", {}, h("a.knopf", { href: alle ? "#avatar/arena" : "#avatar/dungeon-" + (nr + 1) }, alle ? T("Zur Arena", "To the arena") : T("Zum Dungeon", "To the dungeon")), g && h("a.knopf.leise", { href: "#avatar/duell-" + (e + 1) }, T("Direkt antreten", "Fight now")))));
 }
 
 // Charakter: drei Tabs (Avatar, Inventar, Skills) unter einer gemeinsamen Kopfzeile
@@ -152,7 +155,7 @@ function charakterSeite(tab) {
   const inhalt = tab === "inventar" ? inventarTab() : tab === "skills" ? skillsTab() : avatarTab();
   return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "01"), h("div", {}, h("h1", {}, T("Charakter", "Character")), h("p.leise", {}, T("Dein Avatar wird stärker, je mehr du lernst.", "Your avatar grows stronger the more you learn.")))),
     h("div.charakterleiste", {}, h("div", {}, h("b", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name), h("span.leise", {}, ` · Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`)), i.el),
-    h("nav.charaktertabs", { "aria-label": T("Charakter-Bereiche", "Character sections") }, CHARAKTER_TABS().map(([id, name]) => h("a", { href: "#lernen/" + id, "aria-current": id === tab ? "page" : null }, name))),
+    h("nav.charaktertabs", { "aria-label": T("Charakter-Bereiche", "Character sections") }, CHARAKTER_TABS().map(([id, name]) => h("a", { href: "#avatar/" + id, "aria-current": id === tab ? "page" : null }, name))),
     ...inhalt];
 }
 
@@ -171,7 +174,7 @@ function avatarTab() {
   return [h("div.profil.anprobeflaeche", {}, h("div.buehne", {}, bild, h("p.klein.leise", {}, T("Zum Drehen ziehen", "Drag to rotate"))),
       h("div", {}, titel, h("p.leise", { style: "margin-top:6px" }, `Level ${i.l}, ${[titelFuer(i.l), ...ehrentitel()].join(", ")}`),
         h("label.feldname", {}, T("Name in der Arena", "Name in the arena"), h("input", { type: "text", maxlength: 20, value: p.name === DU ? "" : p.name, placeholder: T("Wie soll dein Avatar heißen?", "What should your avatar be called?"), oninput: (e) => { aendereProfil({ name: e.target.value }); neu(); } })),
-        h("p.klein.leise", { style: "margin-top:14px" }, T("Kleidung, Accessoires und Smaragde gewinnst du im Dungeon und legst sie im Inventar an.", "You win clothing, accessories and emeralds in the dungeon and equip them in the inventory."), " ", h("a", { href: "#lernen/inventar" }, T("Zum Inventar", "To the inventory"))),
+        h("p.klein.leise", { style: "margin-top:14px" }, T("Kleidung, Accessoires und Smaragde gewinnst du im Dungeon und legst sie im Inventar an.", "You win clothing, accessories and emeralds in the dungeon and equip them in the inventory."), " ", h("a", { href: "#avatar/inventar" }, T("Zum Inventar", "To the inventory"))),
     h("section.block", {}, h("h2", {}, T("Aussehen", "Appearance")),
       anprobeSchalter(),
       auswahl), sicherungBlock()))];
@@ -181,11 +184,11 @@ function skillsTab() {
   const p = spieler();
   const fokus = h("select", { onchange: (ev) => aendereProfil({ fokus: ev.target.value }) }, SKILLS.map((s) => h("option", { value: s.id, selected: p.fokus === s.id }, s.name)));
   return [h("div.skillkopf", {}, radar(p),
-      h("div", {}, h("h2", {}, T("Kampfkraft ", "Power ") + kampfkraft(p)), h("p.leise", { style: "margin-top:6px;max-width:52ch" }, T("Ein Skill steigt, wenn du passende Lektionen abschließt (bis 60 Punkte) und Quizfragen im ersten Versuch richtig beantwortest (bis 40 Punkte). Ausrüstung aus dem Inventar gibt Bonuspunkte.", "A skill grows when you complete matching lessons (up to 60 points) and answer quiz questions correctly on the first try (up to 40 points). Gear from the inventory adds bonus points.")),
+      h("div", {}, h("h2", {}, T("Kampfkraft ", "Power ") + kampfkraft(p)), h("p.leise", { style: "margin-top:6px;max-width:52ch" }, T("Ein Skill steigt, wenn du passende Lektionen abschließt (bis 60 Punkte) und Quizfragen im ersten Versuch richtig beantwortest (bis 40 Punkte). Gelöste Trainingsfragen bringen bis zu 10 Punkte extra. Ausrüstung aus dem Inventar gibt Bonuspunkte.", "A skill grows when you complete matching lessons (up to 60 points) and answer quiz questions correctly on the first try (up to 40 points). Solved training questions add up to 10 extra points. Gear from the inventory adds bonus points.")),
         h("label.feldname", {}, T("Spezialdisziplin", "Specialty"), fokus, h("small.leise", {}, T("Zählt in Dungeon- und Arena-Kämpfen doppelt.", "Counts double in dungeon and arena fights."))))),
     h("div.skills", {}, SKILLS.map((x) => { const w = p.basis[x.id], b = p.boost[x.id], offen = skillLektionen(x).find((id) => !gelernt.has(id));
       return h("div.skill", {}, h("div.reihe", {}, h("h3", {}, x.name), h("b.zahl", {}, `Level ${skillLevel(w)}`)), h("p.klein.leise", {}, x.text), fortschritt(w, 100, x.name),
-        h("div.reihe.klein", {}, h("span.leise.zahl", {}, T(`${w} von 100`, `${w} of 100`), b > 0 && h("b.boost", {}, T(`+${b} Ausrüstung`, `+${b} gear`))), h("span", {}, offen && h("a", { href: "#lernen/" + offen }, T("Nächste Lektion", "Next lesson")), offen && " ", h("a", { href: "#lernen/training-" + x.id }, T("Trainieren", "Train"))))); }))];
+        h("div.reihe.klein", {}, h("span.leise.zahl", {}, T(`${w} von 100`, `${w} of 100`), b > 0 && h("b.boost", {}, T(`+${b} Ausrüstung`, `+${b} gear`))), h("span.leise.zahl", {}, `Training ${trainingGeloest(x, gemeistert)}/${TRAINING[x.id].length}`), h("span", {}, offen && h("a", { href: "#lernen/" + offen }, T("Nächste Lektion", "Next lesson")), offen && " ", h("a", { href: "#avatar/training-" + x.id }, T("Trainieren", "Train"))))); }))];
 }
 
 /* ---------- Sicherung: Spielstand als Datei speichern und wieder laden ---------- */
@@ -248,15 +251,27 @@ function steinSammlung(neu) {
 // Beute nach einem Bosskampf
 function steinKarte(i) {
   const st = STEINE[i], knopf = h("button.knopf", { type: "button", onclick: () => { sichere("stein", i); knopf.textContent = T("Angelegt", "Equipped"); knopf.disabled = true; } }, T("Anlegen", "Equip"));
-  return h("div.beute.steinbeute", { style: "--aura:" + st.aura }, steinBild(i, { gross: true }), h("div", {}, h("span.selten", {}, T("Boss-Beute", "Boss loot")), h("h3", {}, st.name), h("p", {}, T("Angelegt sitzt er auf deiner Stirn und umgibt deinen Avatar mit einer Aura in seiner Farbe.", "Equipped, it sits on your forehead and surrounds your avatar with an aura in its colour.")), h("div.knopfreihe", {}, knopf, h("a.knopf.leise", { href: "#lernen/inventar" }, T("Zur Sammlung", "To the collection")))));
+  return h("div.beute.steinbeute", { style: "--aura:" + st.aura }, steinBild(i, { gross: true }), h("div", {}, h("span.selten", {}, T("Boss-Beute", "Boss loot")), h("h3", {}, st.name), h("p", {}, T("Angelegt sitzt er auf deiner Stirn und umgibt deinen Avatar mit einer Aura in seiner Farbe.", "Equipped, it sits on your forehead and surrounds your avatar with an aura in its colour.")), h("div.knopfreihe", {}, knopf, h("a.knopf.leise", { href: "#avatar/inventar" }, T("Zur Sammlung", "To the collection")))));
 }
 
-function trainingSeite(x) {
-  const alle = skillLektionen(x).flatMap((id) => lektion(id).quiz.map((q, i) => ({ ...q, l: lektion(id), key: id + ":" + i })));
-  // Zuerst offene Fragen aus gelernten Lektionen, dann übrige offene, dann Wiederholung
-  const rang = (q) => (gemeistert.has(q.key) ? 2 : gelernt.has(q.l.id) ? 0 : 1);
-  const fragen = mische(alle).sort((a, b) => rang(a) - rang(b)).slice(0, 5);
-  return fragenBlatt({ zurueck: ["#lernen/skills", "Skills"], titel: "Training " + x.name, text: T("Fünf Fragen. Was du hier richtig beantwortest, stärkt deinen Skill. Jede Frage zählt einmal.", "Five questions. What you answer correctly here strengthens your skill. Each question counts once."), fragen, neu: T("Nächstes Training", "Next training"),
+const trainingStand = () => [SKILLS.reduce((n, s) => n + trainingGeloest(s, gemeistert), 0), SKILLS.reduce((n, s) => n + TRAINING[s.id].length, 0)];
+// Übersicht im Lernen-Tab: eine Karte je Skill. Dieselben Runden gibt es auch im Avatar-Tab unter Skills.
+function trainingBereich() {
+  const [a, b] = trainingStand();
+  return [bereichsKopf("02", "Training", T("Praxisfälle und Rechenaufgaben, die es in den Lektionen nicht gibt. Was du löst, stärkt den passenden Skill deines Charakters.", "Real-life cases and calculations you won’t find in the lessons. What you solve strengthens the matching skill of your character.")),
+    balken(a, b), h("p.klein.leise", {}, T(`${a} von ${b} Trainingsfragen gelöst`, `${a} of ${b} training questions solved`)),
+    h("div.skills", {}, SKILLS.map((x) => { const n = trainingGeloest(x, gemeistert), alle = TRAINING[x.id].length;
+      return h("div.skill", {}, h("h3", {}, x.name), h("p.klein.leise", {}, x.text), balken(n, alle), h("p.klein.zahl", {}, T(`${n} von ${alle} gelöst`, `${n} of ${alle} solved`)),
+        h("a.knopf", { href: "#lernen/training-" + x.id, style: "margin-top:14px", "aria-label": "Training " + x.name }, n === alle ? T("Wiederholen", "Practise again") : n ? T("Weiter trainieren", "Keep training") : T("Training starten", "Start training"))); }))];
+}
+// "tab" ist der Tab, aus dem das Training geöffnet wurde. Dorthin führt auch der Rückweg.
+function trainingSeite(x, tab = "avatar") {
+  const eigene = TRAINING[x.id].map((q, i) => ({ ...(q.neu ? { ...q.neu(), typ: "zahl" } : q), l: lektion(q.l), key: `training-${x.id}:${i}`, eigen: true }));
+  const quiz = skillLektionen(x).filter((id) => gelernt.has(id)).flatMap((id) => lektion(id).quiz.map((q, i) => ({ ...q, l: lektion(id), key: id + ":" + i }))).filter((q) => !gemeistert.has(q.key));
+  // Zuerst offene Trainingsfragen (zu gelernten Lektionen vor den übrigen), dann offene Quizfragen aus gelernten Lektionen, dann gelöste Trainingsfragen
+  const rang = (q) => (!q.eigen ? 2 : gemeistert.has(q.key) ? 3 : gelernt.has(q.l.id) ? 0 : 1);
+  const fragen = mische(mische([...eigene, ...quiz]).sort((a, b) => rang(a) - rang(b)).slice(0, 5)), geloest = trainingGeloest(x, gemeistert), n = eigene.length;
+  return fragenBlatt({ zurueck: tab === "lernen" ? ["#lernen/training", T("Alle Trainings", "All training")] : ["#avatar/skills", "Skills"], titel: "Training " + x.name, text: (fragen.some((q) => !q.eigen) ? T("Fünf Fragen: neue Praxisfälle und noch offene Quizfragen aus deinen Lektionen. ", "Five questions: new real-life cases and quiz questions still open from your lessons. ") : T("Fünf Fragen, die es in den Lektionen nicht gibt: Praxisfälle und Rechenaufgaben. ", "Five questions you won’t find in the lessons: real-life cases and calculations. ")) + T(`${geloest} von ${n} Trainingsfragen hast du schon gelöst. Jede zählt einmal für deinen Skill.`, `You have solved ${geloest} of ${n} training questions so far. Each one counts once towards your skill.`), fragen, neu: T("Nächstes Training", "Next training"),
     ergebnis: (gut) => EN ? `${gut} of ${fragen.length} correct. ${gut === fragen.length ? "Flawless." : "Open questions come back in the next training."}` : `${gut} von ${fragen.length} richtig. ${gut === fragen.length ? "Fehlerfrei." : "Offene Fragen kommen im nächsten Training wieder."}` });
 }
 
@@ -268,12 +283,12 @@ function dungeonListe() {
   const e = etage(), inv = Object.keys(inventar()).length;
   return [h("h2.unterkopf", {}, T("Alle Dungeons", "All dungeons")),
     h("p.lage", {}, T("Zehn Dungeons mit je fünf Etagen, jeder schwerer als der vorige. Auf der letzten Etage wartet ein Boss.", "Ten dungeons with five floors each, every one harder than the last. A boss waits on the top floor.")),
-    h("div.knopfreihe", {}, e < ALLE_ETAGEN && h("a.knopf", { href: "#lernen/dungeon-" + (Math.floor(e / ETAGEN) + 1) }, e ? T("Weiterkämpfen", "Keep fighting") : T("Ersten Dungeon betreten", "Enter the first dungeon")), h("a.knopf.leise", { href: "#lernen/inventar" }, T(`Inventar (${inv} von ${GEGENSTAENDE.length})`, `Inventory (${inv} of ${GEGENSTAENDE.length})`))),
+    h("div.knopfreihe", {}, e < ALLE_ETAGEN && h("a.knopf", { href: "#avatar/dungeon-" + (Math.floor(e / ETAGEN) + 1) }, e ? T("Weiterkämpfen", "Keep fighting") : T("Ersten Dungeon betreten", "Enter the first dungeon")), h("a.knopf.leise", { href: "#avatar/inventar" }, T(`Inventar (${inv} von ${GEGENSTAENDE.length})`, `Inventory (${inv} of ${GEGENSTAENDE.length})`))),
     h("ol.dungeons", {}, DUNGEONS.map((d, i) => { const geschafft = Math.min(ETAGEN, Math.max(0, e - i * ETAGEN)), offen = e >= i * ETAGEN, fertig = geschafft === ETAGEN, boss = etagenGegner(i * ETAGEN + ETAGEN - 1), x = gegenstand(d.beute);
       return h(offen ? "li" : "li.zu", {}, szenenBild(i, 720), avatarBild(boss.avatar, boss.name, { breite: 460 }),
         h("div", {}, h("p.klein.leise", {}, `Dungeon ${i + 1}`), h("h2", {}, d.name), h("p.klein", {}, d.text), h("div.punkte", { role: "img", "aria-label": T(`${geschafft} von ${ETAGEN} Etagen geschafft`, `${geschafft} of ${ETAGEN} floors cleared`) }, Array.from({ length: ETAGEN }, (_, k) => h(k < geschafft ? "i.an" : "i"))),
           h("p.klein.leise", {}, T(`Boss: ${boss.name}. Beute: `, `Boss: ${boss.name}. Loot: `), h("b.epischtext", {}, x.name)),
-          offen ? h(fertig ? "a.knopf.leise" : "a.knopf", { href: "#lernen/dungeon-" + (i + 1) }, fertig ? T("Geschafft, ansehen", "Cleared, view") : T("Betreten", "Enter")) : h("p.klein.leise", {}, T(`Schaffe zuerst Dungeon ${i}`, `Clear dungeon ${i} first`)))); }))];
+          offen ? h(fertig ? "a.knopf.leise" : "a.knopf", { href: "#avatar/dungeon-" + (i + 1) }, fertig ? T("Geschafft, ansehen", "Cleared, view") : T("Betreten", "Enter")) : h("p.klein.leise", {}, T(`Schaffe zuerst Dungeon ${i}`, `Clear dungeon ${i} first`)))); }))];
 }
 
 function dungeonSeite(i) {
@@ -282,26 +297,26 @@ function dungeonSeite(i) {
   const zeigeVergleich = () => { if (!jetzt) return; const q = spieler(); vergleich.replaceChildren(h("table.vergleich", {}, h("caption", {}, T(`Du gegen ${jetzt.name}`, `You vs ${jetzt.name}`)), h("tbody", {}, SKILLS.map(({ id, name }) => { const a = q.skills[id], b = jetzt.skills[id]; return h("tr", {}, h("th", { scope: "row" }, name, (q.fokus === id) + (jetzt.fokus === id) > 0 && h("small", {}, T(` zählt ${1 + (q.fokus === id) + (jetzt.fokus === id)}-fach`, ` counts ${1 + (q.fokus === id) + (jetzt.fokus === id)}×`))), h("td.zahl" + (a > b ? ".sieg" : ""), {}, a), h("td.zahl" + (b > a ? ".sieg" : ""), {}, b)); })))); };
   const fokus = h("select", { onchange: (ev) => { aendereProfil({ fokus: ev.target.value }); zeigeVergleich(); } }, SKILLS.map((s) => h("option", { value: s.id, selected: p.fokus === s.id }, `${s.name} (${p.skills[s.id]})`)));
   zeigeVergleich();
-  return [h("a.klein", { href: "#lernen/dungeon" }, T("Alle Dungeons", "All dungeons")),
+  return [h("a.klein", { href: "#avatar/dungeon" }, T("Alle Dungeons", "All dungeons")),
     h("header.dungeonkopf", {}, szenenBild(i, 1280), h("p.klein", {}, T(`Dungeon ${i + 1} von ${DUNGEONS.length}`, `Dungeon ${i + 1} of ${DUNGEONS.length}`)), h("h1", {}, d.name), h("p", {}, d.text)),
     h("p.klein.leise.chancen", {}, T(`Jeder erste Sieg bringt einen Gegenstand. Etage 1 bis 4: zu ${CHANCE_EPISCH * 100} % episch, sonst normal. Etage ${KLEIDUNGSETAGE + 1} bringt Kleidung, solange dir noch welche fehlt. Etage 5: immer `, `Every first win brings an item. Floors 1 to 4: ${CHANCE_EPISCH * 100}% chance of epic, otherwise normal. Floor ${KLEIDUNGSETAGE + 1} drops clothing as long as you are missing any. Floor 5: always `), h("b.epischtext", {}, x.name), "."),
     h("ol.etagen", {}, Array.from({ length: ETAGEN }, (_, k) => { const n = i * ETAGEN + k, g = etagenGegner(n), sieg = n < e, dran = n === e;
       return h(dran ? "li.dran" : n > e ? "li.zu" : "li", {}, avatarBild(g.avatar, g.name, { breite: 260 }), h("div", {}, h("p.klein.leise", {}, g.boss ? T("Etage 5, Boss", "Floor 5, boss") : T(`Etage ${k + 1}`, `Floor ${k + 1}`)), h("h3", {}, g.name), h("p.klein.leise", {}, g.art + ", " + (g.boss ? g.rolle : T("stark in ", "strong in ") + skillName(g.fokus)))),
-        h("div", {}, sieg && h("span.fertig", {}, T("Besiegt", "Defeated")), sieg ? h("a.knopf.leise", { href: "#lernen/duell-" + (n + 1) }, T("Noch einmal", "Again")) : dran ? h("a.knopf", { href: "#lernen/duell-" + (n + 1) }, T("Antreten", "Fight")) : null)); })),
-    jetzt ? h("section.block.vorbereitung", {}, h("div", {}, h("h2", {}, T("Vorbereitung", "Preparation")), h("p.leise", { style: "margin-top:6px" }, T("In jeder Disziplin gewinnt der höhere Skill. Spezialdisziplinen zählen mehr, deine und die des Gegners.", "In each discipline the higher skill wins. Specialties count more, both yours and your opponent’s.")), h("label.feldname", {}, T("Deine Spezialdisziplin", "Your specialty"), fokus), h("div.knopfreihe", {}, h("a.knopf.leise", { href: "#lernen/inventar" }, T("Ausrüstung wechseln", "Change gear")))), vergleich)
-      : h("div.knopfreihe", {}, i + 1 < DUNGEONS.length && h("a.knopf", { href: "#lernen/dungeon-" + (i + 2) }, T("Nächster Dungeon", "Next dungeon")), h("a.knopf.leise", { href: "#lernen/dungeon" }, T("Alle Dungeons", "All dungeons")))];
+        h("div", {}, sieg && h("span.fertig", {}, T("Besiegt", "Defeated")), sieg ? h("a.knopf.leise", { href: "#avatar/duell-" + (n + 1) }, T("Noch einmal", "Again")) : dran ? h("a.knopf", { href: "#avatar/duell-" + (n + 1) }, T("Antreten", "Fight")) : null)); })),
+    jetzt ? h("section.block.vorbereitung", {}, h("div", {}, h("h2", {}, T("Vorbereitung", "Preparation")), h("p.leise", { style: "margin-top:6px" }, T("In jeder Disziplin gewinnt der höhere Skill. Spezialdisziplinen zählen mehr, deine und die des Gegners.", "In each discipline the higher skill wins. Specialties count more, both yours and your opponent’s.")), h("label.feldname", {}, T("Deine Spezialdisziplin", "Your specialty"), fokus), h("div.knopfreihe", {}, h("a.knopf.leise", { href: "#avatar/inventar" }, T("Ausrüstung wechseln", "Change gear")))), vergleich)
+      : h("div.knopfreihe", {}, i + 1 < DUNGEONS.length && h("a.knopf", { href: "#avatar/dungeon-" + (i + 2) }, T("Nächster Dungeon", "Next dungeon")), h("a.knopf.leise", { href: "#avatar/dungeon" }, T("Alle Dungeons", "All dungeons")))];
 }
 
 // Zeigt einen gerade gewonnenen Gegenstand
 function beuteKarte({ id, stufe }) {
   const x = gegenstand(id), an = () => getragen()[x.platz] === id, knopf = h("button.knopf", { type: "button", onclick: () => { trage(id); knopf.textContent = T("Angelegt", "Equipped"); knopf.disabled = true; } }, T("Anlegen", "Equip"));
   if (an()) { knopf.textContent = T("Angelegt", "Equipped"); knopf.disabled = true; }
-  return h(x.episch ? "div.beute.episch" : "div.beute", {}, gegenstandBild(id, { breite: 320, lebendig: true }), h("div", {}, seltenheit(x), h("h3", {}, x.name), h("p", {}, stufe > 1 ? T(`Verbessert auf Stufe ${stufe}. `, `Upgraded to tier ${stufe}. `) : "", boostText(x, stufe)), h("p.klein.leise", {}, T("Platz: ", "Slot: ") + PLAETZE[x.platz]), h("div.knopfreihe", {}, knopf, h("a.knopf.leise", { href: "#lernen/inventar" }, T("Inventar", "Inventory")))));
+  return h(x.episch ? "div.beute.episch" : "div.beute", {}, gegenstandBild(id, { breite: 320, lebendig: true }), h("div", {}, seltenheit(x), h("h3", {}, x.name), h("p", {}, stufe > 1 ? T(`Verbessert auf Stufe ${stufe}. `, `Upgraded to tier ${stufe}. `) : "", boostText(x, stufe)), h("p.klein.leise", {}, T("Platz: ", "Slot: ") + PLAETZE[x.platz]), h("div.knopfreihe", {}, knopf, h("a.knopf.leise", { href: "#avatar/inventar" }, T("Inventar", "Inventory")))));
 }
 
 function duellSeite(n) {
   if (n > etage()) return dungeonSeite(Math.floor(etage() / ETAGEN));
-  const nr = Math.floor(n / ETAGEN), dungeon = DUNGEONS[nr], g = etagenGegner(n), p = spieler(), d = duell(p, g), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, zurueck = "#lernen/dungeon-" + (nr + 1);
+  const nr = Math.floor(n / ETAGEN), dungeon = DUNGEONS[nr], g = etagenGegner(n), p = spieler(), d = duell(p, g), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, zurueck = "#avatar/dungeon-" + (nr + 1);
   let a = 0, b = 0;
   const stand = h("div.punktestand.zahl", {}, "0 : 0"), liste = h("ol.runden"), ende = h("div.duellende"), ergebnis = h("div.ergebnis", { role: "status" });
   const zeile = (r) => h("li", {}, h("b.zahl" + (r.sieger === "a" ? ".sieg" : ""), {}, r.a), h("span", {}, skillName(r.id), r.wert > 1 && h("small", {}, T(`zählt ${r.wert}-fach`, `counts ${r.wert}×`))), h("b.zahl" + (r.sieger === "b" ? ".sieg" : ""), {}, r.b));
@@ -314,18 +329,17 @@ function duellSeite(n) {
     ende.append(
       h("p", {}, (d.stichentscheid && d.sieger ? T("Punktgleich, die Summe aller Skills entscheidet. ", "Tied on points, the sum of all skills decides. ") : "") + (!sieg ? T(`Am schnellsten holst du in ${skillName(schwach.id)} auf.`, `You catch up fastest in ${skillName(schwach.id)}.`) : !neu ? T("Beute gibt es nur beim ersten Sieg.", "Loot only drops on the first win.") : !weiter ? T("Alle Dungeons geschafft. Die Krone liegt jetzt in deinem Inventar.", "All dungeons cleared. The crown is now in your inventory.") : g.boss ? T(`${dungeon.name} ist geschafft. Der nächste Dungeon ist offen.`, `${dungeon.name} is cleared. The next dungeon is open.`) : "")),
       fund ? beuteKarte(fund) : "", neu && g.boss && STEINE[nr] ? steinKarte(nr) : "",
-      h("div.knopfreihe", {}, !sieg && h("a.knopf", { href: "#lernen/training-" + schwach.id }, T("Jetzt trainieren", "Train now")), sieg && weiter && h("a.knopf" + (fund ? ".leise" : ""), { href: "#lernen/dungeon-" + (Math.floor((n + 1) / ETAGEN) + 1) }, g.boss ? T("Zum nächsten Dungeon", "To the next dungeon") : T("Zur nächsten Etage", "To the next floor")), h("a.knopf.leise", { href: "#lernen/dungeon" }, T("Zur Dungeonübersicht", "Dungeon overview")), h("a.knopf.leise", { href: "#lernen" }, T("Zum Lernbereich", "To learning"))));
+      h("div.knopfreihe", {}, !sieg && h("a.knopf", { href: "#avatar/training-" + schwach.id }, T("Jetzt trainieren", "Train now")), sieg && weiter && h("a.knopf" + (fund ? ".leise" : ""), { href: "#avatar/dungeon-" + (Math.floor((n + 1) / ETAGEN) + 1) }, g.boss ? T("Zum nächsten Dungeon", "To the next dungeon") : T("Zur nächsten Etage", "To the next floor")), h("a.knopf.leise", { href: "#avatar/dungeon" }, T("Zur Dungeonübersicht", "Dungeon overview")), h("a.knopf.leise", { href: "#lernen" }, T("Zum Lernbereich", "To learning"))));
   };
   const tafel = (z, links) => { const balken = h("i"); return { el: h("div.leben" + (links ? "" : ".rechts"), {}, h("b", {}, z.name), h("div.lebensbalken", { "aria-hidden": "true" }, balken)), setze(x) { balken.style.width = x * 100 + "%"; balken.className = x <= .25 ? "knapp" : ""; } }; };
-  const ta = tafel(p, true), tb = tafel(g, false), ansage = h("p.ansage", { "aria-hidden": "true" }), weiterKnopf = h("button.knopf.leise", { type: "button", onclick: () => kampf.ueberspringe() }, T("Kampf überspringen", "Skip fight"));
+  const ta = tafel(p, true), tb = tafel(g, false), weiterKnopf = h("button.knopf.leise", { type: "button", onclick: () => kampf.ueberspringe() }, T("Kampf überspringen", "Skip fight"));
   const kampf = kampfbuehne(nr, p, g, d, { boss: g.boss, ruhig,
-    beiRunde(r) { const wer = r.sieger && (r.sieger === "a" ? p : g).name; ansage.replaceChildren(r.finale ? h("b", {}, T("Finaler Schlag", "Final blow")) : h("b", {}, skillName(r.id)), h("span", {}, r.finale ? wer : r.sieger ? `${wer}: ${ANGRIFF[r.id].name}` : T("Gleichstand", "Tie"))); ansage.classList.remove("da"); void ansage.offsetWidth; ansage.classList.add("da"); },
     beiTreffer(r) { ta.setze(r.leben.a); tb.setze(r.leben.b); if (r.finale) return; if (r.sieger === "a") a += r.wert; if (r.sieger === "b") b += r.wert; liste.append(zeile(r)); stand.textContent = `${a} : ${b}`; },
-    beiEnde() { ansage.classList.remove("da"); weiterKnopf.remove(); schluss(); } });
+    beiEnde() { weiterKnopf.remove(); schluss(); } });
   const tonKnopf = h("button.knopf.leise.tonknopf", { type: "button", "aria-pressed": String(TON.an()), onclick: () => { const x = TON.schalte(); tonKnopf.setAttribute("aria-pressed", String(x)); tonKnopf.textContent = x ? T("Ton an", "Sound on") : T("Ton aus", "Sound off"); } }, TON.an() ? T("Ton an", "Sound on") : T("Ton aus", "Sound off"));
   TON.bereit(); ta.setze(1); tb.setze(1); setTimeout(kampf.start, 0);
   return [h("article.lektion", {}, h("a.klein", { href: zurueck }, dungeon.name), h("h1", {}, T(`${p.name} gegen ${g.name}`, `${p.name} vs ${g.name}`)),
-    h("div.arena", {}, kampf.el, h("div.anzeige", {}, ta.el, stand, tb.el), ansage, ergebnis), h("div.kampfleiste", {}, tonKnopf, !ruhig && weiterKnopf), ende, liste)];
+    h("div.arena", {}, kampf.el, h("div.anzeige", {}, ta.el, stand, tb.el), ergebnis), h("div.kampfleiste", {}, tonKnopf, !ruhig && weiterKnopf), ende, liste)];
 }
 
 function inventarTab() {
@@ -356,7 +370,7 @@ const quote = (b) => b.siege + b.niederlagen ? Math.round(b.siege / (b.siege + b
 
 function arenaBereich() {
   const p = spieler(), b = arenaBilanz(), i = levelInfo();
-  return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "03"), h("div", {}, h("h1", {}, "Arena"), h("p.leise", {}, T("Hier trittst du später gegen echte Spieler an.", "This is where you will face real players later.")))),
+  return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "02"), h("div", {}, h("h1", {}, "Arena"), h("p.leise", {}, T("Hier trittst du später gegen echte Spieler an.", "This is where you will face real players later.")))),
     h("div.arenakarte", {},
       h("div.arenakaempfer", {}, avatarBild(p.avatar, p.name, { breite: 460 }), h("p.klein", {}, h("b", {}, p.name), ` · Level ${i.l}`)),
       h("div.arenavs", { "aria-hidden": "true" }, "VS"),
@@ -364,7 +378,7 @@ function arenaBereich() {
     h("div.kennzahlen", {},
       [[T("Kampfkraft", "Power"), kampfkraft(p)], [T("Siege", "Wins"), b.siege], [T("Niederlagen", "Losses"), b.niederlagen], [T("Siegquote", "Win rate"), quote(b)]]
         .map(([k, v]) => h("div", {}, h("span.klein.leise", {}, k), h("b", {}, String(v))))),
-    h("div.knopfreihe", {}, h("button.knopf", { type: "button", disabled: true }, T("Gegner suchen", "Find opponent")), h("a.knopf.leise", { href: "#lernen/skills" }, T("Spezialdisziplin wählen", "Choose specialty"))),
+    h("div.knopfreihe", {}, h("button.knopf", { type: "button", disabled: true }, T("Gegner suchen", "Find opponent")), h("a.knopf.leise", { href: "#avatar/skills" }, T("Spezialdisziplin wählen", "Choose specialty"))),
     h("p.hinweis.klein", {}, h("b", {}, T("Bald verfügbar. ", "Coming soon. ")), T("Für Kämpfe gegen andere Spieler braucht die App eine Online-Version, in der sich alle treffen. Bis dahin trainierst du in den Dungeons.", "Fights against other players need an online version of the app where everyone meets. Until then, train in the dungeons.")),
     h("h2.unterkopf", {}, T("So läuft ein Kampf", "How a fight works")),
     h("ul.regeln", {},
@@ -375,7 +389,7 @@ function arenaBereich() {
 
 function ranglisteBereich() {
   const p = spieler(), b = arenaBilanz();
-  return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "05"), h("div", {}, h("h1", {}, T("Rangliste", "Leaderboard")), h("p.leise", {}, T("Wer die meisten Arena-Kämpfe gewinnt, steht oben.", "Whoever wins the most arena fights is on top.")))),
+  return [h("header.bereichskopf", {}, h("span.bereichsnr", { "aria-hidden": "true" }, "04"), h("div", {}, h("h1", {}, T("Rangliste", "Leaderboard")), h("p.leise", {}, T("Wer die meisten Arena-Kämpfe gewinnt, steht oben.", "Whoever wins the most arena fights is on top.")))),
     h("table.rangliste", {}, h("caption.klein.leise", {}, T("Sortiert nach Siegen in der Arena, bei Gleichstand nach Siegquote", "Sorted by arena wins, ties broken by win rate")),
       h("thead", {}, h("tr", {}, [T("Platz", "Rank"), T("Spieler", "Player"), T("Siege", "Wins"), T("Niederlagen", "Losses"), T("Quote", "Rate")].map((x) => h("th", { scope: "col" }, x)))),
       h("tbody", {}, h("tr.du", {}, h("td", {}, "1"), h("th", { scope: "row" }, h("span.rangname", {}, avatarBild(p.avatar, p.name, { breite: 96 }), p.name)), h("td", {}, String(b.siege)), h("td", {}, String(b.niederlagen)), h("td", {}, quote(b))))),

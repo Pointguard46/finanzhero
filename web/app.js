@@ -218,18 +218,21 @@ function umschlagBild(id) {
   }
   return svg;
 }
-// Lernbereich mit seitlichem Menü: Charakter, Lerneinheiten, Arena, Dungeon, Rangliste
-const LERNMENUE = () => {
+// Avatar-Tab mit seitlichem Menü: Charakter, Arena, Dungeon, Rangliste
+const AVATARMENUE = () => {
   const e = etage(), lv = levelInfo().l;
   return [["charakter", "01", T("Charakter", "Character"), `Level ${lv}`],
-    ["einheiten", "02", T("Lerneinheiten", "Lessons"), T(`${anzahlGelernt()} von ${LEKTIONEN.length} gelernt`, `${anzahlGelernt()} of ${LEKTIONEN.length} learned`)],
-    ["arena", "03", "Arena", T("Gegen echte Gegner", "Against real players")],
-    ["dungeon", "04", "Dungeon", e >= ALLE_ETAGEN ? T("Alle geschafft", "All cleared") : T(`Dungeon ${Math.floor(e / ETAGEN) + 1}, Etage ${e % ETAGEN + 1}`, `Dungeon ${Math.floor(e / ETAGEN) + 1}, floor ${e % ETAGEN + 1}`)],
-    ["rangliste", "05", T("Rangliste", "Leaderboard"), T("Meiste Arena-Siege", "Most arena wins")]];
+    ["arena", "02", "Arena", T("Gegen echte Gegner", "Against real players")],
+    ["dungeon", "03", "Dungeon", e >= ALLE_ETAGEN ? T("Alle geschafft", "All cleared") : T(`Dungeon ${Math.floor(e / ETAGEN) + 1}, Etage ${e % ETAGEN + 1}`, `Dungeon ${Math.floor(e / ETAGEN) + 1}, floor ${e % ETAGEN + 1}`)],
+    ["rangliste", "04", T("Rangliste", "Leaderboard"), T("Meiste Arena-Siege", "Most arena wins")]];
 };
-function lernRahmen(aktiv, teile) {
-  const menue = h("nav.seitenmenue", { "aria-label": T("Bereiche zum Lernen", "Learning sections") },
-      LERNMENUE().map(([id, nr, titel, info]) => h("a", { href: "#lernen/" + id, "aria-current": id === aktiv ? "page" : null },
+// Lernen-Tab mit seitlichem Menü: Lernen (Lektionen, Fächer, Prüfungen), Training (je Skill) und Lesen (Bücher)
+const LERNMENUE = () => [["", "01", T("Lernen", "Learn"), T(`${anzahlGelernt()} von ${LEKTIONEN.length} gelernt`, `${anzahlGelernt()} of ${LEKTIONEN.length} learned`)],
+  ["training", "02", "Training", (([a, b]) => T(`${a} von ${b} gelöst`, `${a} of ${b} solved`))(trainingStand())],
+  ["lesen", "03", T("Lesen", "Reading"), T(`${BUECHER.length} Bücher`, `${BUECHER.length} books`)]];
+function menueRahmen(tab, punkte, aktiv, teile) {
+  const menue = h("nav.seitenmenue", { "aria-label": T("Bereiche in diesem Tab", "Sections in this tab") },
+      punkte.map(([id, nr, titel, info]) => h("a", { href: "#" + tab + (id && "/" + id), "aria-current": id === aktiv ? "page" : null },
         h("span.bereichsnr", { "aria-hidden": "true" }, nr), h("span", {}, h("b", {}, titel), h("small", {}, info)))));
   // Am Handy liegt das Menü quer: den aktiven Punkt ins Bild schieben
   requestAnimationFrame(() => { const a = menue.querySelector("[aria-current]"); if (a && menue.scrollWidth > menue.clientWidth) menue.scrollLeft = a.offsetLeft - menue.offsetLeft - 8; });
@@ -239,7 +242,7 @@ const bereichsKopf = (nr, titel, text) => h("header.bereichskopf", {}, h("span.b
 
 function einheitenBereich() {
   const l = naechste(), tests = speicher("tests", {}), o = l && ordnerVon(l.id);
-  return [bereichsKopf("02", T("Lerneinheiten", "Lessons"), T(`${anzahlGelernt()} von ${LEKTIONEN.length} Lektionen abgeschlossen`, `${anzahlGelernt()} of ${LEKTIONEN.length} lessons completed`)),
+  return [bereichsKopf("01", T("Lernen", "Learn"), T(`${anzahlGelernt()} von ${LEKTIONEN.length} Lektionen abgeschlossen`, `${anzahlGelernt()} of ${LEKTIONEN.length} lessons completed`)),
       balken(anzahlGelernt(), LEKTIONEN.length),
     l ? h("a.naechste", { href: "#lernen/" + l.id }, h("span.klein", {}, anzahlGelernt() ? T("Weiter mit", "Continue with") : T("Starte mit", "Start with"), " · ", o.titel), h("b", {}, l.titel), h("span.klein.leise", {}, `${l.dauer} min · ${l.kurz}`), h("span.knopf", {}, anzahlGelernt() ? T("Weiterlernen", "Continue") : T("Loslegen", "Start")))
       : h("p.naechste", {}, h("b", {}, T("Alle Lektionen gelernt", "All lessons learned")), h("span.klein.leise", {}, T("Wiederhole die Abschlusstests, um sicher zu bleiben.", "Retake the final tests to stay sharp."))),
@@ -252,14 +255,14 @@ function einheitenBereich() {
     h("p.klein.leise", {}, T("Die Inhalte orientieren sich an Themen des CFA-Programms, sind aber eigenständig geschrieben. Es besteht keine Verbindung zum CFA Institute. Für die Prüfung brauchst du zusätzlich das offizielle Material und viele Übungsaufgaben.", "The content follows topics of the CFA Program but is written independently. There is no affiliation with CFA Institute. For the exam you also need the official material and plenty of practice questions."))];
 }
 function dungeonBereich() {
-  return [bereichsKopf("04", "Dungeon", T("Teste dein Wissen im Kampf und sammle Beute.", "Put your knowledge to the test in battle and collect loot.")), dungeonKarte(), ...dungeonListe()];
+  return [bereichsKopf("03", "Dungeon", T("Teste dein Wissen im Kampf und sammle Beute.", "Put your knowledge to the test in battle and collect loot.")), dungeonKarte(), ...dungeonListe()];
 }
 
 function ordnerSeite(o) {
   sichere("ordner", o.id);
   const n = fertigIn(o), alle = lektionenIn(o), l = naechste(o), best = speicher("tests", {})[o.id];
   return [
-    h("a.klein", { href: "#lernen/einheiten" }, T("Alle Ordner", "All folders")),
+    h("a.klein", { href: "#lernen" }, T("Alle Ordner", "All folders")),
     h("div.titelzeile", { style: "margin-top:14px" }, h("div", {}, h("h1", {}, o.titel), h("p.leise", { style: "margin-top:8px" }, o.text), balken(n, alle.length), h("p.leise", {}, T(`${n} von ${alle.length} Lektionen abgeschlossen`, `${n} of ${alle.length} lessons completed`))),
       l && h("a.knopf", { href: "#lernen/" + l.id }, n ? T("Weiterlernen", "Continue") : T("Ordner starten", "Start folder"))),
     ...o.kapitel.map(([titel, ids, nr]) => h("section.modul", {}, h("div", {}, h("span.klein.leise", {}, T("Stufe ", "Stage ") + nr + ": " + LERNSTUFEN[nr - 1].titel), h("h2", {}, titel), h("p.leise.klein", { style: "margin-top:6px" }, T(`${ids.filter((i) => gelernt.has(i)).length} von ${ids.length} gelernt`, `${ids.filter((i) => gelernt.has(i)).length} of ${ids.length} learned`))),
@@ -424,22 +427,25 @@ function lektionSeite(id) {
     h("div.weiter", {}, status, folge ? h("a.knopf", { href: "#lernen/" + folge.id }, T("Weiter: ", "Next: ") + folge.titel) : h("a.knopf", { href: "#lernen/" + (PRUEFUNGEN.some((p) => p.ordner === o.id) ? "pruefung-" + PRUEFUNGEN.findLast((p) => p.ordner === o.id).id : "test-" + o.id) }, T("Zum Abschlusstest", "To the final test"))))];
 }
 
-function lernRoute(arg = "") {
-  const bereich = ["", "charakter", "avatar", "profil", "inventar", "skills"].includes(arg) || arg.startsWith("training-") ? "charakter"
-    : arg === "arena" ? "arena" : arg === "rangliste" ? "rangliste" : /^(dungeon|duell)(-|$)/.test(arg) ? "dungeon" : "einheiten";
-  if (arg.startsWith("duell-")) return lernInhalt(arg); // Kampf in voller Breite
-  return lernRahmen(bereich, lernInhalt(arg));
+const istAvatarSeite = (arg) => ["charakter", "avatar", "profil", "inventar", "skills", "arena", "rangliste"].includes(arg) || /^(dungeon|duell)(-|$)/.test(arg);
+function avatarRoute(arg = "") {
+  const teil = (id, ...inhalt) => menueRahmen("avatar", AVATARMENUE(), id, inhalt.flat());
+  if (arg === "arena") return teil("arena", arenaBereich());
+  if (arg === "rangliste") return teil("rangliste", ranglisteBereich());
+  if (/^(dungeon|duell)(-|$)/.test(arg)) {
+    const [, art, zahl] = /^(dungeon|duell)-(\d{1,2})$/.exec(arg) || [], n = zahl - 1;
+    if (art === "duell" && n >= 0 && n < ALLE_ETAGEN) return duellSeite(n); // Kampf in voller Breite
+    return teil("dungeon", art === "dungeon" && n >= 0 && n < DUNGEONS.length ? dungeonSeite(n) : dungeonBereich());
+  }
+  const skill = SKILLS.find((x) => "training-" + x.id === arg);
+  return teil("charakter", skill ? trainingSeite(skill) : charakterSeite(arg === "inventar" || arg === "skills" ? arg : "avatar"));
 }
-function lernInhalt(arg) {
-  if (["", "charakter", "avatar", "profil"].includes(arg)) return charakterSeite("avatar");
-  if (arg === "inventar" || arg === "skills") return charakterSeite(arg);
-  if (arg === "einheiten") return einheitenBereich();
-  if (arg === "arena") return arenaBereich();
-  if (arg === "dungeon") return dungeonBereich();
-  if (arg === "rangliste") return ranglisteBereich();
-  const skill = SKILLS.find((x) => "training-" + x.id === arg), nummer = /^(dungeon|duell)-(\d{1,2})$/.exec(arg);
-  if (arg.startsWith("duell-") || arg.startsWith("dungeon-")) { const n = nummer ? nummer[2] - 1 : -1; return nummer?.[1] === "duell" && n >= 0 && n < ALLE_ETAGEN ? duellSeite(n) : nummer?.[1] === "dungeon" && n >= 0 && n < DUNGEONS.length ? dungeonSeite(n) : dungeonBereich(); }
-  if (skill) return trainingSeite(skill);
+function lernRoute(arg = "") {
+  const teil = (id, inhalt) => menueRahmen("lernen", LERNMENUE(), id, inhalt), skill = SKILLS.find((x) => "training-" + x.id === arg);
+  return arg === "lesen" ? teil("lesen", lesenSeite()) : skill ? teil("training", trainingSeite(skill, "lernen")) : /^training(-|$)/.test(arg) ? teil("training", trainingBereich()) : teil("", lernInhalt(arg));
+}
+function lernInhalt(arg = "") {
+  if (arg === "" || arg === "einheiten") return einheitenBereich();
   const pr = PRUEFUNGEN.find((x) => "pruefung-" + x.id === arg);
   if (pr) return pruefungSeite(pr);
   if (arg === "wiederholen") return wiederholenSeite();
@@ -452,14 +458,16 @@ function lernInhalt(arg) {
 let lauf = 0;
 async function zeige(springen) {
   const [bereich = "", arg] = location.hash.slice(1).split("/");
-  const seite = ["heute", "news", "lernen", "lesen"].includes(bereich) ? bereich : "heute", nr = ++lauf;
+  if (bereich === "lesen") return location.replace("#lernen/lesen"); // Lesen war früher ein eigener Tab
+  if (bereich === "lernen" && arg && istAvatarSeite(arg)) return location.replace("#avatar/" + arg); // alte Adressen aus der Zeit vor dem Avatar-Tab
+  const seite = ["heute", "news", "avatar", "lernen"].includes(bereich) ? bereich : "heute", nr = ++lauf;
   document.querySelectorAll(".kopf nav a").forEach((a) => a.getAttribute("href") === "#" + seite ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   let teile;
-  try { teile = seite === "heute" ? await heute(arg) : seite === "news" ? await news() : seite === "lesen" ? lesenSeite() : lernRoute(arg); }
+  try { teile = seite === "heute" ? await heute(arg) : seite === "news" ? await news() : seite === "avatar" ? avatarRoute(arg) : lernRoute(arg); }
   catch (e) { console.error(e); teile = [offline()]; }
   if (nr !== lauf) return; // inzwischen wurde woanders hin gewechselt
   main.replaceChildren(...teile.filter(Boolean));
-  document.title = (seite === "lernen" && main.querySelector("h1") ? main.querySelector("h1").textContent : (EN ? { heute: "Today", news: "News", lernen: "Learn", lesen: "Reading" } : { heute: "Heute", news: "News", lernen: "Lernen", lesen: "Lesen" })[seite]) + " | Finanzhero";
+  document.title = (["avatar", "lernen"].includes(seite) && main.querySelector("h1") ? main.querySelector("h1").textContent : (EN ? { heute: "Today", news: "News", avatar: "Avatar", lernen: "Learn" } : { heute: "Heute", news: "News", avatar: "Avatar", lernen: "Lernen" })[seite]) + " | Finanzhero";
   if (springen) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
 
@@ -471,13 +479,13 @@ async function pruefe() {
   if (d.updated !== bekannt) {
     const erste = bekannt === null; bekannt = d.updated;
     // Wer gerade liest, sucht oder einen alten Tag ansieht, wird nicht unterbrochen
-    if (!erste && /^#?(heute)?$/.test(location.hash) || document.querySelector(".hinweis") && !location.hash.startsWith("#lernen")) zeige();
+    if (!erste && /^#?(heute)?$/.test(location.hash) || document.querySelector(".hinweis") && !/^#(lernen|avatar)/.test(location.hash)) zeige();
   }
   if (d.loading) setTimeout(pruefe, 1500);
 }
 neu.addEventListener("click", async () => {
   neu.disabled = true; neuText(T("Lädt …", "Loading …"));
-  try { await api("/api/aktualisieren", { method: "POST" }); await pruefe(); if (!location.hash.startsWith("#lernen")) await zeige(); }
+  try { await api("/api/aktualisieren", { method: "POST" }); await pruefe(); if (!/^#(lernen|avatar)/.test(location.hash)) await zeige(); }
   catch { stand.textContent = "Offline"; }
   neu.disabled = false; neuText(T("Aktualisieren", "Refresh"));
 });
@@ -485,7 +493,7 @@ addEventListener("hashchange", () => zeige(true));
 // Feste Texte aus index.html in der gewählten Sprache
 if (EN) {
   neuText("Refresh");
-  document.querySelectorAll(".kopf nav a").forEach((a) => { a.textContent = { "#heute": "Today", "#news": "News", "#lernen": "Learn", "#lesen": "Reading" }[a.getAttribute("href")]; });
+  document.querySelectorAll(".kopf nav a").forEach((a) => { a.textContent = { "#heute": "Today", "#news": "News", "#avatar": "Avatar", "#lernen": "Learn" }[a.getAttribute("href")]; });
   document.querySelector("nav").setAttribute("aria-label", "Sections");
   document.getElementById("fuss").textContent = "Finanzhero explains and informs. This is not investment advice. Prices from Yahoo Finance, partly delayed. News belongs to the linked outlets.";
 }
