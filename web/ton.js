@@ -12,12 +12,19 @@ const TON = (() => {
       const presse = ctx.createDynamicsCompressor(); presse.threshold.value = -12; presse.knee.value = 8; presse.ratio.value = 5; presse.attack.value = .003; presse.release.value = .16; presse.connect(ctx.destination); // hält dichte Szenen zusammen, ohne zu übersteuern
       effekte = ctx.createGain(); effekte.gain.value = .78; effekte.connect(presse); musikbus = ctx.createGain(); musikbus.gain.value = MUSIKLAUT; musikbus.connect(presse);
     }
-    if (ctx.state === "suspended" && !document.hidden) ctx.resume().catch(() => {});
+    if (ctx.state !== "running" && !document.hidden) ctx.resume().catch(() => {}); // iPhones melden nach Anruf oder App-Wechsel „interrupted“ statt „suspended“
     return ctx;
+  };
+  // iPhone: „playback“ spielt auch bei eingeschaltetem Stummschalter, „ambient“ lässt fremde Musik weiterlaufen. Deshalb gilt „playback“ erst ab dem Kampf.
+  const sitzung = (art) => { try { if (navigator.audioSession && navigator.audioSession.type !== art) navigator.audioSession.type = art; } catch {} };
+  // Muss direkt in der Berührung laufen: Ein stummer Ton schaltet die Wiedergabe auf iPhones frei
+  const entsperre = () => {
+    if (!an() || ctx?.state === "running") return; if (!ctx) sitzung("ambient"); if (!wecke()) return;
+    const q = ctx.createBufferSource(); q.buffer = ctx.createBuffer(1, 1, 22050); q.connect(ctx.destination); q.start(0);
   };
   const hole = (n) => geholt[n] ||= fetch("ton/" + n + ".m4a").then((r) => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); }).then((b) => new Promise((ok, nein) => ctx.decodeAudioData(b, ok, nein))).then((p) => { puffer[n] = p; }).catch(() => { delete geholt[n]; });
   // Klänge laden erst mit dem ersten Kampf, nicht schon beim Öffnen der App
-  const bereit = () => { if (!wecke()) return null; for (const n of [...MUSIK, ...Object.keys(LAUT)]) if (!puffer[n]) hole(n); return ctx; };
+  const bereit = () => { if (!an()) return null; sitzung("playback"); if (!wecke()) return null; for (const n of [...MUSIK, ...Object.keys(LAUT)]) if (!puffer[n]) hole(n); return ctx; };
   const spiele = (n, { laut = 1, tempo = 1, spaeter = 0 } = {}) => {
     if (!wecke() || !puffer[n] || ctx.state !== "running") return;
     const q = ctx.createBufferSource(), v = ctx.createGain(), t = ctx.currentTime + spaeter; q.buffer = puffer[n]; q.playbackRate.value = tempo; v.gain.value = (LAUT[n] || .5) * laut; q.connect(v).connect(effekte); q.start(t);
@@ -32,7 +39,8 @@ const TON = (() => {
     spur = { id, ab: t - stelle, v, q: da.map((n) => { const q = ctx.createBufferSource(), l = ctx.createGain(); l.gain.value = n === "musik-boss" ? .7 : 1; q.buffer = puffer[n]; q.connect(l).connect(v); q.start(t, Math.max(0, stelle)); return q; }) };
   };
   const schalte = () => { localStorage.setItem("ton", an() ? "aus" : "an"); if (an()) { bereit(); spiele("hieb1", { laut: .8 }); } else { verklinge(.05); ctx?.suspend(); } return an(); };
-  addEventListener("pointerdown", wecke, { passive: true }); addEventListener("keydown", wecke);
+  // Bei Touch zählt erst das Loslassen als Berührung, bei der Maus schon das Drücken. Die Zuhörer bleiben, damit der Ton nach einer Unterbrechung zurückkommt.
+  for (const e of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(e, entsperre, { passive: true, capture: true });
   document.addEventListener("visibilitychange", () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (an()) ctx.resume().catch(() => {}); });
   return { an, bereit, spiele, musik, schalte, get ctx() { return ctx; }, get ausgang() { return [effekte, musikbus]; }, puffer };
 })();
