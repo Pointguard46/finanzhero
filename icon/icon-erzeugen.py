@@ -1,7 +1,7 @@
 """Zeichnet das Icon für Finanzhero: ein weißes F mit rotem Umhang auf Blau.
 
 Aufruf: python3 icon/icon-erzeugen.py   (braucht Pillow)
-Schreibt die drei Größen in diesen Ordner und das Bild für die App nach web/icon.png.
+Schreibt die drei Größen in diesen Ordner und die Bilder für die App nach web/.
 """
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -48,4 +48,10 @@ if __name__ == "__main__":
     bild = icon()
     for g in (1024, 180, 60):
         bild.resize((g, g), Image.LANCZOS).save(hier / f"finanzhero-icon-{g}.png", optimize=True)
-    bild.resize((180, 180), Image.LANCZOS).save(hier.parent / "web" / "icon.png", optimize=True)
+    web = hier.parent / "web"
+    for g, name in ((180, "icon.png"), (192, "icon-192.png"), (512, "icon-512.png")):
+        bild.resize((g, g), Image.LANCZOS).save(web / name, optimize=True)
+    # Android schneidet das Symbol rund oder eckig zu, deshalb hier mit mehr Rand
+    rand = Image.new("RGB", (512, 512), BLAU)
+    rand.paste(bild.resize((420, 420), Image.LANCZOS), (46, 46))
+    rand.save(web / "icon-rand-512.png", optimize=True)

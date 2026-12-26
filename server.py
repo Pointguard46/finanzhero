@@ -312,7 +312,9 @@ def days():
 
 FILES = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
          "/lektionen.js": ("lektionen.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
-         "/icon.png": ("icon.png", "image/png")}
+         "/icon.png": ("icon.png", "image/png"), "/app.webmanifest": ("app.webmanifest", "application/manifest+json")}
+for _n in ("icon-192", "icon-512", "icon-rand-512"):
+    FILES["/%s.png" % _n] = (_n + ".png", "image/png")
 for _n in ("lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner", "hilfen", "avatar", "gegenstaende", "monster", "dungeons", "szenen", "kampf", "film3d", "film", "spiel", "lesen", "fach-anleihen", "aufgaben", "training", "akademie"):
     FILES["/%s.js" % _n] = (_n + ".js", "text/javascript")
 for _n in ("lektionen", "lektionen-basics", "lektionen-asset", "lektionen-corporate", "lektionen-accounting", "ordner"):
