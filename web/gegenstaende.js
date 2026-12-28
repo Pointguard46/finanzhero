@@ -108,24 +108,25 @@ const FORMEN = {
 };
 function tuch(m, f) { m.schlauch(Array.from({ length: 17 }, (_, i) => { const w = i / 16 * 6.2832; return [Math.sin(w) * .74, 8.22 - Math.cos(w) * .1, Math.cos(w) * .64 - .04]; }), [[.2, .24], [.22, .25]], f, { nu: 12, nv: 44, oben: [0, 1, 0] }); }
 
-const HAARVOLUMEN = { 2: [.14, .24], 3: [0, .5], 4: [.03, .08], 5: [0, .08], 6: [.03, .2], 7: [.15, .26], 8: [.05, .3], 10: [.12, .28], 11: [.14, .24], 12: [.17, .36], 13: [.06, .16], 14: [.2, .4] };
+const HAARVOLUMEN = { 2: [.14, .24], 3: [0, .5], 4: [.03, .08], 5: [0, .08], 6: [.03, .2], 7: [.15, .26], 8: [.05, .3], 10: [.12, .28], 11: [.14, .24], 12: [.17, .36], 13: [.06, .16], 14: [.2, .4], 30: [.06, .14], 31: [.06, .18], 32: [.03, .08], 33: [.14, .28], 34: [.14, .26], 40: [.2, .42], 41: [.18, .42], 42: [.06, .2], 43: [.14, .3], 44: [.1, .38] };
 // Baut einen Gegenstand in das Netz ein
 function baueGegenstand(m, id, a) {
   const x = gegenstand(id); if (!x || x.kleid) return; // Kleidung steckt schon in der Figur
   m.leuchtAb = m.v.length / 11;
   const bau = () => {
-    const von = m.v.length; FORMEN[id](m, { a, g: [-1.6 * (a.outfit === 4 ? .88 : 1), 4.28, .34], ab: a.frisur === 23 ? .07 : a.frisur === 25 ? .26 : .31 });
+    const von = m.v.length; FORMEN[id](m, { a, g: [-1.6 * (a.outfit === 4 ? .88 : 1) * (a.frau ? SCHMAL : 1), 4.28, .34], ab: a.frisur === 23 ? .07 : a.frisur === 25 ? .26 : .31 });
     // Volle Frisuren: Bänder und Kopfhörer sitzen weiter außen, alles andere auf dem Kopf sitzt höher
     const [weit, hoch] = x.platz === "kopf" && HAARVOLUMEN[a.frisur] || [0, 0], band = ["stirnband", "plattenband", "kopfhoerer"].includes(id);
     if (weit || hoch) for (let i = von; i < m.v.length; i += 11) { if (band) { m.v[i] *= 1 + weit; m.v[i + 2] *= 1 + weit; if (id === "kopfhoerer") m.v[i + 1] += Math.max(0, m.v[i + 1] - KOPF) * (hoch * .6); } else m.v[i + 1] += hoch; }
   };
-  x.platz === "kopf" || x.platz === "gesicht" ? vergroessere(m, bau) : bau();
+  const ab = m.v.length; x.platz === "kopf" || x.platz === "gesicht" ? vergroessere(m, bau) : bau();
+  if (a.frau && ["hals", "ruecken"].includes(x.platz)) for (let i = ab; i < m.v.length; i += 11) m.v[i] *= SCHMAL; // Riemen und Ketten liegen an den schmaleren Schultern an
 }
-const UNSICHTBAR = "#010203", puppe = (x) => ({ haut: 0, haar: 0, frisur: 23, outfit: x.kleid[0], farbe: x.kleid[1], extra: 0, puppe: true });
+const UNSICHTBAR = "#010203", puppe = (x, frau = 0) => ({ frau, haut: 0, haar: 0, frisur: 23, outfit: x.kleid[0], farbe: x.kleid[1], extra: 0, puppe: true });
 // Einzelner Gegenstand für Inventar und Beute, um seine Mitte gelegt
-function baueEinzeln(id) {
+function baueEinzeln(id, frau) {
   const x = gegenstand(id); if (x.kleid) { // Kleidung an einer unsichtbaren Figur: ohne Kopf und Hände
-    const m = baueFigur(puppe(x)), weg = rgb(UNSICHTBAR).map((c) => Math.fround(c)), da = (i) => i * 11 >= m.abRumpf && !weg.every((c, k) => Math.abs(m.v[i * 11 + 6 + k] - c) < 1e-4);
+    const m = baueFigur(puppe(x, frau)), weg = rgb(UNSICHTBAR).map((c) => Math.fround(c)), da = (i) => i * 11 >= m.abRumpf && !weg.every((c, k) => Math.abs(m.v[i * 11 + 6 + k] - c) < 1e-4);
     m.i = m.i.filter((_, k) => { const s = k - k % 3; return da(m.i[s]) && da(m.i[s + 1]) && da(m.i[s + 2]); }); m.hoehe = 10; m.mitte = 4.35; return m;
   }
   const m = new Netz(); baueGegenstand(m, id, { outfit: 0, frisur: 7 }); const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];

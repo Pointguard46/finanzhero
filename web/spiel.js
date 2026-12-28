@@ -74,9 +74,15 @@ const belohnungsZeile = (teile) => teile.length ? h("p.belohnung", {}, teile.map
 
 /* ---------- Avatar ---------- */
 // Nur Merkmale der Figur selbst. Kleidung und Accessoires sind Gegenstände aus den Dungeons (gegenstaende.js).
+// Testversion: Zwischen Mann und Frau lässt sich jederzeit wechseln. Im fertigen Spiel auf false stellen, dann gilt die Wahl vom Anfang für immer.
+const TESTVERSION = true;
+const GESCHLECHTER = [T("Mann", "Man"), T("Frau", "Woman")], FRISUR_AB = [40, 30]; // Frisuren liegen im Figurenbau beim Mann ab Nummer 40, bei der Frau ab 30
+const FRISUR_ALT = [0, 3, 1, 4, 2, 1, 4, 1, 0, 1, 4, 3, 1, 2, 0]; // frühere 15 Männerfrisuren und ihre nächste neue
+const figurFrisur = (p) => FRISUR_AB[p.frau ? 1 : 0] + (p.frau ? p.frisurF : p.frisurM);
 const AUSSTATTUNG = {
   haut: { name: T("Hautton", "Skin tone"), farben: HAUT },
-  frisur: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Spiky", "Long", "Waves", "Short and sharp", "High ponytail", "Straight fringe", "Slicked back", "Choppy bowl cut", "Lion’s mane", "Face-framing strands", "Gust of wind", "Middle part", "Wolf cut", "Twin tails", "Tousled"] : ["Stachelig", "Lang", "Wellen", "Kurz und kantig", "Hoher Zopf", "Gerader Pony", "Zurückgegelt", "Fransenschnitt", "Löwenmähne", "Strähnen im Gesicht", "Windstoß", "Mittelscheitel", "Wolfsschnitt", "Zwei Zöpfe", "Zerzaust"] },
+  frisurM: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Storm spikes", "Shadow strands", "Warrior’s knot", "Long mane", "Undercut"] : ["Sturmspitzen", "Schattensträhnen", "Kriegerknoten", "Lange Mähne", "Undercut"] },
+  frisurF: { name: T("Frisur", "Hairstyle"), werte: EN ? ["Loose with twin tails", "Side ponytail", "Warrior’s ponytail", "Flowing mane", "Edgy bob"] : ["Offen mit Zöpfchen", "Seitenzopf", "Kriegerzopf", "Wallende Mähne", "Frecher Bob"] },
   haar: { name: T("Haarfarbe", "Hair colour"), farben: HAAR },
   spitzen: { name: T("Haarspitzen", "Hair tips"), farben: SPITZEN.map((f) => f || "repeating-linear-gradient(45deg,#fffaf6 0 5px,#c9b3a8 5px 10px)") },
   augen: { name: T("Augenfarbe", "Eye colour"), farben: AUGEN },
@@ -93,9 +99,11 @@ function freigeschaltet(k, i) {
 }
 function profil() {
   const p = speicher("profil", {}) || {}, aus = {};
-  for (const k in AUSSTATTUNG) { const i = p[k]; aus[k] = Number.isInteger(i) && i >= 0 && i < anzahlWerte(k) && freigeschaltet(k, i) ? i : 0; }
-  return { name: typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 20) : "", fokus: SKILLS.some((x) => x.id === p.fokus) ? p.fokus : "markt", ...aus };
+  for (const k in AUSSTATTUNG) { const i = k === "frisurM" && p[k] === undefined ? FRISUR_ALT[p.frisur] : p[k]; aus[k] = Number.isInteger(i) && i >= 0 && i < anzahlWerte(k) && freigeschaltet(k, i) ? i : 0; }
+  return { name: typeof p.name === "string" && p.name.trim() ? p.name.trim().slice(0, 20) : "", fokus: SKILLS.some((x) => x.id === p.fokus) ? p.fokus : "markt", frau: p.frau === 1 ? 1 : 0, ...aus };
 }
+// Zum ersten Mal hier: noch keine Figur erstellt und noch kein Fortschritt
+const istNeu = () => { const p = speicher("profil", null); return !(p && Object.keys(p).length) && !gelernt.size && !gemeistert.size && !etage(); };
 const aendereProfil = (neuerWert) => sichere("profil", { ...speicher("profil", {}), ...neuerWert });
 // Smaragde: so viele, wie Dungeons geschafft sind. Gespeichert wird nur, welcher getragen wird.
 const steinZahl = () => Math.min(STEINE.length, Math.floor(etage() / ETAGEN));
@@ -113,7 +121,7 @@ function steinBild(i, { gross = false, fehlt = false } = {}) {
   return svg;
 }
 // basis = gelernt, boost = durch Gegenstände, skills = beides zusammen
-const spieler = () => { const p = profil(), basis = skillWerte(spielstand()), items = getragen(), boost = boostSumme(items, inventar()); return { name: p.name || DU, fokus: p.fokus, basis, boost, skills: Object.fromEntries(SKILLS.map(({ id }) => [id, basis[id] + boost[id]])), avatar: { ...angezogen(p, items), stein: getragenerStein() ?? undefined } }; };
+const spieler = () => { const p = profil(), basis = skillWerte(spielstand()), items = getragen(), boost = boostSumme(items, inventar()); return { name: p.name || DU, fokus: p.fokus, basis, boost, skills: Object.fromEntries(SKILLS.map(({ id }) => [id, basis[id] + boost[id]])), avatar: { ...angezogen({ ...p, frisur: figurFrisur(p) }, items), stein: getragenerStein() ?? undefined } }; };
 
 /* ---------- Ansichten ---------- */
 const fortschritt = (wert, von, label) => h("div.balken", { role: "progressbar", "aria-label": label, "aria-valuenow": wert, "aria-valuemin": 0, "aria-valuemax": von }, h("i", { style: `width:${Math.min(100, wert / von * 100)}%` }));
@@ -162,13 +170,33 @@ function charakterSeite(tab) {
 const anprobeSchalter = () => h("label.anprobe", {}, h("input", { type: "checkbox", checked: anprobe(), onchange: (e) => { sichere("anprobe", e.target.checked); location.reload(); } }),
   h("span", {}, h("b", {}, T("Alles anprobieren", "Try everything on")), h("small", {}, T("Hebt die Level-Sperren beim Aussehen auf. Im Inventar kannst du damit auch Gegenstände ansehen, die du noch nicht gewonnen hast. Im Kampf trägst du nur, was dir gehört.", "Lifts the level locks on appearance. In the inventory it also lets you preview items you have not won yet. In fights you only wear what you own."))));
 
+// Nur in der Testversion: jederzeit zwischen Mann und Frau wechseln
+const geschlechtSchalter = (frau) => h("fieldset.geschlecht", {}, h("legend", {}, T("Figur", "Character")), h("div.auswahl", {}, GESCHLECHTER.map((name, n) => h("label.wahlknopf", {}, h("input", { type: "radio", name: "frau", checked: frau === n, onchange: () => { aendereProfil({ frau: n }); zeige(); } }), h("span", {}, name)))),
+  h("p.klein.leise", {}, T("Nur in der Testversion wechselbar. Im fertigen Spiel gilt die Wahl vom Anfang. ", "Can only be switched in the test version. In the finished game your first choice is final. "), h("a", { href: "#avatar/neu" }, T("Startauswahl ansehen", "See the start screen"))));
+
+// Erste Seite für neue Spieler: Figur, Name und Frisur wählen
+function erstellenSeite() {
+  const alt = profil(), wahl = { frau: istNeu() ? null : alt.frau, name: alt.name }, frisur = [alt.frisurM, alt.frisurF];
+  const muster = (n) => ({ ...angezogen({ ...alt, frisur: FRISUR_AB[n] + frisur[n] }, getragen()), frau: n, stein: getragenerStein() ?? undefined });
+  const buehnen = GESCHLECHTER.map(() => h("div")), male = (n) => buehnen[n].replaceChildren(avatarBild(muster(n), GESCHLECHTER[n], { ganz: true, breite: 560, lebendig: true, dreh: n ? .3 : -.3 })); male(0); male(1);
+  const frisuren = h("div"), los = h("button.knopf", { type: "submit", disabled: wahl.frau === null }, T("Los geht’s", "Let’s go"));
+  const zeigeFrisuren = () => { if (wahl.frau === null) return; const n = wahl.frau, k = n ? "frisurF" : "frisurM"; frisuren.replaceChildren(h("fieldset", {}, h("legend", {}, AUSSTATTUNG[k].name), h("div.auswahl", {}, AUSSTATTUNG[k].werte.map((w, i) => h("label.wahlknopf", {}, h("input", { type: "radio", name: "neufrisur", checked: frisur[n] === i, onchange: () => { frisur[n] = i; male(n); } }), h("span", {}, w)))))); };
+  zeigeFrisuren();
+  return [h("form.erstellen", { onsubmit: (e) => { e.preventDefault(); if (wahl.frau === null) return; aendereProfil({ frau: wahl.frau, name: wahl.name, frisurM: frisur[0], frisurF: frisur[1] }); if (/^#avatar\/neu/.test(location.hash) || !location.hash) location.hash = "#avatar/avatar"; else zeige(true); } },
+    h("h1", {}, T("Erstelle deine Figur", "Create your character")), h("p.leise", {}, T("Wähle deine Figur. Haut, Haare und Gesicht kannst du später jederzeit ändern, Mann oder Frau nicht mehr.", "Choose your character. You can change skin, hair and face at any time later, but not man or woman.")),
+    h("div.heldenwahl", { role: "radiogroup", "aria-label": T("Figur", "Character") }, GESCHLECHTER.map((name, n) => h("label.held", {}, h("input", { type: "radio", name: "held", checked: wahl.frau === n, onchange: () => { wahl.frau = n; los.disabled = false; zeigeFrisuren(); } }), h("span", {}, buehnen[n], h("b", {}, name))))),
+    frisuren, h("label.feldname", {}, T("Wie soll deine Figur heißen?", "What is your character’s name?"), h("input", { type: "text", maxlength: 20, value: wahl.name, placeholder: T("Name", "Name"), oninput: (e) => { wahl.name = e.target.value; } })),
+    h("div.knopfreihe", {}, los)),
+    istNeu() && h("div.erstellen", {}, sicherungBlock())];
+}
+
 function avatarTab() {
-  const p = spieler(), i = levelInfo();
+  const p = spieler(), wahl = profil(), i = levelInfo();
   const bild = h("div", {}, avatarBild(p.avatar, p.name, { ganz: true, lebendig: true, drehbar: true })), titel = h("h2", {}, p.name === DU ? T("Dein Avatar", "Your avatar") : p.name);
   const neu = () => { const q = spieler(); bild.replaceChildren(avatarBild(q.avatar, q.name, { ganz: true, lebendig: true, drehbar: true })); titel.textContent = q.name === DU ? T("Dein Avatar", "Your avatar") : q.name; };
-  const auswahl = Object.entries(AUSSTATTUNG).map(([k, a]) => h("fieldset", {}, h("legend", {}, a.name), h("div.auswahl", {}, (a.farben || a.werte).map((w, n) => {
+  const auswahl = Object.entries(AUSSTATTUNG).filter(([k]) => k !== (wahl.frau ? "frisurM" : "frisurF")).map(([k, a]) => h("fieldset", {}, h("legend", {}, a.name), h("div.auswahl", {}, (a.farben || a.werte).map((w, n) => {
     const frei = freigeschaltet(k, n), grund = a.ab ? T(`ab Level ${a.ab[n]}`, `from level ${a.ab[n]}`) : "";
-    return h(a.farben ? "label.farbe" : "label.wahlknopf", {}, h("input", { type: "radio", name: k, checked: p.avatar[k] === n, disabled: !frei, "aria-label": a.farben ? `${a.name} ${n + 1}` : null, onchange: () => { aendereProfil({ [k]: n }); neu(); } }),
+    return h(a.farben ? "label.farbe" : "label.wahlknopf", {}, h("input", { type: "radio", name: k, checked: wahl[k] === n, disabled: !frei, "aria-label": a.farben ? `${a.name} ${n + 1}` : null, onchange: () => { aendereProfil({ [k]: n }); neu(); } }),
       a.farben ? h("span", { style: "background:" + w }) : h("span", {}, w, !frei && h("small", {}, grund)));
   }))));
   return [h("div.profil.anprobeflaeche", {}, h("div.buehne", {}, bild, h("p.klein.leise", {}, T("Zum Drehen ziehen", "Drag to rotate"))),
@@ -176,6 +204,7 @@ function avatarTab() {
         h("label.feldname", {}, T("Name in der Arena", "Name in the arena"), h("input", { type: "text", maxlength: 20, value: p.name === DU ? "" : p.name, placeholder: T("Wie soll dein Avatar heißen?", "What should your avatar be called?"), oninput: (e) => { aendereProfil({ name: e.target.value }); neu(); } })),
         h("p.klein.leise", { style: "margin-top:14px" }, T("Kleidung, Accessoires und Smaragde gewinnst du im Dungeon und legst sie im Inventar an.", "You win clothing, accessories and emeralds in the dungeon and equip them in the inventory."), " ", h("a", { href: "#avatar/inventar" }, T("Zum Inventar", "To the inventory"))),
     h("section.block", {}, h("h2", {}, T("Aussehen", "Appearance")),
+      TESTVERSION && geschlechtSchalter(wahl.frau),
       anprobeSchalter(),
       auswahl), sicherungBlock()))];
 }

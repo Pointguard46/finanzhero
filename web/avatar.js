@@ -7,6 +7,7 @@ const HAAR = ["#26242b", "#553729", "#9c4f2e", "#dda94a", "#4a6ba8", "#dfe0e6", 
 const SPITZEN = [null, "#f2c53d", "#d8263a", "#f4f5fb", "#2f8f5b", "#8a4fd0", "#17141c", "#f07a24", "#3f6fd0"]; // Farbe der Haarspitzen, null = keine
 const AUGEN = ["#7a4a22", "#2f7fd6", "#2f9e63", "#d8263a", "#8a4fd0", "#e0a21b", "#ff2fb4", "#7fe6ff"];
 const STOFF = ["#34508c", "#a93c30", "#3c7053", "#594681", "#2c2f38", "#c78a9c"];
+const SCHMAL = .87; // Breite der weiblichen Figur gegenüber der männlichen
 const KOPF = 9.5, KINN = 8.5, GROSS = .93; // der Kopf wird nach dem Bauen ab dem Kinn mit GROSS skaliert, damit die Figur erwachsene Proportionen hat
 
 /* ---------- 1. Formen ---------- */
@@ -226,6 +227,108 @@ function baueHaare(m, art, f, rnd) {
       lock([kopfpunkt(180, .99, .1), [-.05, 1.52, -.2], [.18, 1.74, .02], [.42, 1.66, .2]], .06, .05, { schwung: .3 }); // eine Strähne steht ab
       for (const [g, z, e, b] of [[-56, -58, -.3, .17], [-42, -42, -.02, .16], [-30, -26, .1, .16], [-18, -8, -.02, .16], [-6, 9, -.14, .17], [6, 22, -.3, .18], [18, 34, -.4, .18], [32, 48, -.24, .17], [46, 61, -.42, .17]]) lock([kopfpunkt(g * .4 - 10, .97, .1), kopfpunkt(g * .85, .8, .42), kopfpunkt((g + z) / 2, .42, .36), kopfpunkt(z, e, .14)], b, .1, { schwung: .25 });
       break;
+    // Frisuren der weiblichen Figur
+    case 30: // Offen mit zwei Zöpfchen: lang und glatt, oben zwei kurze Zöpfe
+      kappe(.12, .6, -.6); scheitel(.24, .5, 1.22);
+      kranz(17, 80, 280, (g, i) => lock([kopfpunkt(g, .8, .06), kopfpunkt(g, .2, .19), ring(g, 1, -.8, 1.02), ring(g, 1, -1.8, 1.42), ring(g, .92, -3 - (i % 3) * .22, 1.5)], .25, .12, { schwung: .4, nv: 16 }));
+      for (const s of [-1, 1]) {
+        const k = [s * .74, .98, -.22];
+        m.schlauch([k, [s * .92, 1.12, -.26]].map(amKopf), [[.17, .17], [.17, .17]], "#17141c", { nu: 14, nv: 6, oben: [0, 0, 1] });
+        kranz(7, 0, 308, (g, i) => { const x = Math.sin(g * TIEF), z = Math.cos(g * TIEF); lock([[s * .84 + x * .05, 1.06, -.24 + z * .05], [s * 1.26 + x * .12, 1.34 + z * .05, -.26 + z * .15], [s * 1.55 + x * .17, .72, -.24 + z * .2], [s * 1.5 + x * .12, -.1 - (i % 3) * .2, -.18 + z * .14]], .16, .1, { schwung: .5 }); });
+        lock([kopfpunkt(s * 20, .93, .04), kopfpunkt(s * 52, .58, .22), kopfpunkt(s * 66, -.05, .18), ring(s * 58, 1.02, -.9, 1.12), ring(s * 48, 1.1, -1.75, 1.22)], .17, .08, { schwung: .35 });
+      }
+      for (const [g, e, b, z] of [[-46, -.02, .15, 3], [-32, .08, .14, 4], [-19, .0, .14, 3], [-6, .1, .13, 3], [7, .01, .14, -2], [20, .09, .14, -3], [33, .0, .14, -4], [47, -.04, .15, -3]]) lock([kopfpunkt(g * .35, .96, .04), kopfpunkt(g * .78, .76, .25), kopfpunkt(g, .42, .24), kopfpunkt(g + z, e, .12)], b, .08, { schwung: .2 });
+      break;
+    case 31: { // Seitenzopf: schulterlang, auf einer Seite hochgebunden
+      kappe(.12, .58, -.58); scheitel(.24, .45, 1.25);
+      kranz(15, 78, 282, (g, i) => lock([kopfpunkt(g, .8, .07), kopfpunkt(g, .25, .22), ring(g, 1.03, -.55, 1.04), ring(g, 1, -1.15, 1.12), ring(g + (i % 2 ? 6 : -6), 1.05, -1.65 - rnd() * .22, 1.22)], .24, .12, { schwung: .35 }));
+      const k = [-.8, .86, -.3];
+      m.schlauch([k, [-1.02, 1, -.36]].map(amKopf), [[.2, .2], [.2, .2]], "#c8202f", { nu: 14, nv: 6, oben: [0, 0, 1] });
+      for (const [x, y] of [[-.34, .34], [.1, .44]]) m.schlauch([[-.92, .98, -.2], [-.92 + x * .6, 1.02 + y * .7, -.08], [-.92 + x, .96 + y, -.04]].map(amKopf), [[.05, .03], [.13, .035], [.09, .03]], "#c8202f", { oben: [0, 0, 1] });
+      kranz(9, 0, 320, (g, i) => { const x = Math.sin(g * TIEF), z = Math.cos(g * TIEF); lock([[-.94 + x * .06, .95, -.33 + z * .06], [-1.4 + x * .15, 1.24, -.4 + z * .16], [-1.68 + x * .2, .45, -.38 + z * .22], [-1.62 + x * .16 - (i % 2) * .12, -.55 - (i % 3) * .22, -.3 + z * .16]], .19, .11, { schwung: .5 }); });
+      for (const s of [-1, 1]) lock([kopfpunkt(s * 18, .93, .04), kopfpunkt(s * 52, .6, .23), kopfpunkt(s * 67, .02, .18), kopfpunkt(s * 69, -.6, .17), ring(s * 58, 1, -1.2, 1.12)], .16, .08, { schwung: .35 });
+      for (const [g, z, e, b] of [[-50, -56, -.12, .15], [-36, -44, .02, .14], [-22, -31, -.04, .14], [-9, -17, .1, .13], [12, 14, -.02, .13], [25, 32, .04, .14], [40, 48, -.1, .15]]) lock([kopfpunkt(8 + g * .3, .96, .05), kopfpunkt(8 + g * .7, .77, .29), kopfpunkt(g, .42, .26), kopfpunkt(z, e, .12)], b, .08, { schwung: .25 });
+      break; }
+    case 32: { // Kriegerzopf: sehr langer, voller Schweif, der Pony verdeckt ein Auge
+      kappe(.12, .6, -.5); const k = [0, 1.12, -.62];
+      kranz(23, 0, 344, (g) => { const vorn = Math.cos(g * TIEF) > .2; lock([kopfpunkt(g, vorn ? .58 : -.3 + .7 * Math.max(0, Math.cos(g * TIEF)), .05), kopfpunkt(g, vorn ? .84 : .35, .2), [Math.sin(g * TIEF) * .34, vorn ? 1.2 : .9, vorn ? -.15 : -.95], k], .19, .09, { schwung: 0 }); });
+      m.schlauch([[0, .98, -.5], [0, 1.32, -.84]].map(amKopf), [[.28, .28], [.28, .28]], "#f5f6fa", { nu: 16, nv: 6 });
+      kranz(15, 0, 336, (g, i) => { const s = Math.sin(g * TIEF), c = Math.cos(g * TIEF), e = -3.5 - (i % 3) * .4 - rnd() * .25; lock([[s * .1, 1.22, -.74 + c * .1], [s * .34, 1.82 + c * .12, -1.08 + c * .22], [s * .56, 1.1, -1.62 + c * .26], [s * .66, -1.1, -1.68 + c * .26], [s * .6 + .2, e, -1.4 + c * .24]], .27, .14, { schwung: .5, nv: 18 }); });
+      for (const s of [-1, 1]) {
+        lock([kopfpunkt(s * 16, .9, .04), kopfpunkt(s * 48, .62, .24), kopfpunkt(s * 66, .05, .18), kopfpunkt(s * 69, -.65, .17), ring(s * 50, 1.08, -1.7, 1.2)], .15, .08, { schwung: .4 });
+      }
+      for (const [g, z, e, b] of [[-12, -20, .06, .13], [0, 2, -.02, .13], [12, 16, -.32, .17], [24, 28, -.5, .18], [36, 41, -.44, .17], [48, 54, -.24, .15], [-34, -44, .0, .14]]) lock([kopfpunkt(-14 + g * .3, .96, .05), kopfpunkt(-6 + g * .75, .78, .31), kopfpunkt(g, .4, .28), kopfpunkt((g + z) / 2, (e + .4) / 2, .22), kopfpunkt(z, e, .13)], b, .08, { schwung: .25 });
+      break; }
+    case 33: // Wallende Mähne: hüftlang in großen Schwüngen, volle Seiten, eine Strähne steht ab
+      kappe(.12, .6, -.6); wirbel(12, .26, .5, 1.36);
+      kranz(17, 76, 284, (g, i) => welle([kopfpunkt(g, .8, .07), kopfpunkt(g, .15, .24), ring(g, 1.12, -.9, 1.12), ring(g, 1.24, -2.3, 1.5), ring(g, 1.42, -3.7 - (i % 3) * .3, 1.62)], .29, .14, .13, 7, { schwung: .5 }));
+      kranz(13, 72, 288, (g, i) => lock([kopfpunkt(g, .9, .08), kopfpunkt(g, .5, .34), ring(g, 1.22, -.3, 1.2), ring(g, 1.38, -1.25, 1.36), ring(g + (i % 2 ? 7 : -7), 1.72, -1.8 - (i % 3) * .3, 1.66)], .24, .13, { schwung: .45, nv: 16 }));
+      for (const s of [-1, 1]) {
+        lock([kopfpunkt(s * 14, .95, .05), kopfpunkt(s * 48, .64, .29), kopfpunkt(s * 66, .02, .22), ring(s * 58, 1.1, -.95, 1.15), ring(s * 50, 1.2, -2.2, 1.25)], .19, .1, { schwung: .4, nv: 16 });
+        lock([kopfpunkt(s * 10, .95, .05), kopfpunkt(s * 38, .72, .31), kopfpunkt(s * 57, .24, .25), kopfpunkt(s * 62, -.42, .16)], .16, .08, { schwung: .3 });
+      }
+      for (const [g, e, b, z] of [[-36, .04, .15, -4], [-22, -.08, .15, 4], [-8, .06, .13, 4], [5, -.12, .13, -5], [18, .04, .14, -4], [32, -.06, .15, 3]]) lock([kopfpunkt(g * .3, .97, .06), kopfpunkt(g * .75, .78, .32), kopfpunkt(g, .4, .28), kopfpunkt(g + z, e, .12)], b, .08, { schwung: .25 });
+      lock([kopfpunkt(180, .99, .1), [.02, 1.55, -.1], [-.2, 1.82, .22], [-.42, 1.66, .5]], .055, .045, { schwung: .4 });
+      break;
+    case 34: // Frecher Bob: kinnlang, vorn länger, mit spitzen Enden
+      kappe(.12, .6, -.55); wirbel(12, .24, .45, 1.34);
+      kranz(15, 96, 264, (g, i) => lock([kopfpunkt(g, .8, .07), kopfpunkt(g, .3, .3), kopfpunkt(g, -.2, .24), kopfpunkt(g + (i % 2 ? 7 : -7), -.7 - rnd() * .12, .2)], .22, .11, { schwung: .2 }));
+      for (const s of [-1, 1]) for (const [g, e, b, x] of [[56, -.86, .15, .72], [70, -1.12, .19, .84], [84, -.98, .2, .98], [98, -.84, .2, 1.06]]) lock([kopfpunkt(s * g * .5, .94, .06), kopfpunkt(s * g * .92, .5, .32), kopfpunkt(s * g, -.1, .27), ring(s * g, 1.04, -.6, 1.02), ring(s * (g - 8), x, e, x)], b, .1, { schwung: .25 });
+      for (const [g, z, e, b] of [[-46, -52, -.14, .15], [-30, -37, .04, .14], [-15, -20, -.06, .14], [0, -4, .08, .13], [14, 15, -.1, .15], [29, 33, .02, .14], [45, 51, -.16, .15]]) lock([kopfpunkt(10 + g * .3, .97, .06), kopfpunkt(8 + g * .72, .78, .31), kopfpunkt(g, .4, .27), kopfpunkt(z, e, .12)], b, .08, { schwung: .2 });
+      lock([kopfpunkt(12, .98, .12), kopfpunkt(26, .86, .42), kopfpunkt(44, .5, .4), kopfpunkt(50, .14, .3)], .08, .05, { schwung: .3 });
+      break;
+    // Frisuren der männlichen Figur
+    case 40: { // Sturmspitzen: große Zacken fließen vom Wirbel weg, die Enden springen nach oben
+      kappe(.12, .6, -.5);
+      const kuppel = (g, l, r) => { const w = g * TIEF, q = l * TIEF; return [Math.sin(w) * Math.cos(q) * 1.05 * r, Math.sin(q) * 1.24 * r, Math.cos(w) * Math.cos(q) * 1.09 * r - .05]; };
+      kranz(11, 104, 256, (g, i) => lock([kopfpunkt(g, .3, .06), kopfpunkt(g, 0, .22), ring(g, .98, -.5, 1), ring(g + (i % 2 ? 7 : -7), .92, -.92 - (i % 2) * .16, 1.02)], .21, .11, { schwung: .2 }));
+      wirbel(12, .27, .34, 1.42);
+      // Zacken wachsen aus dem Haarvolumen, sind dort am breitesten und laufen gerade spitz zu
+      const zacke = (g, l, r, b, heck = 0) => { const P = (l1, x, z) => { const q = kuppel(g, l1, x); return [q[0], q[1], q[2] - z]; }; for (const [dg, dl, k, w] of [[0, 0, 1.02, .8], [13, -9, .9, .5], [-12, 8, .88, .5]]) { const h = g; g += dg; l += dl; straehne([P(l + 26, .55, 0), P(l + 18, 1, 0), P(l + 7, 1.36, heck * .35), P(l, r * k, heck)], b * w, b * w * .7, { schwung: .12, nv: 16 }, 10); g = h; l -= dl; } };
+      for (const s of [-1, 1]) for (const [g, l, r, b, h] of [[82, -8, 1.62, .28, .3], [78, 18, 1.86, .33, .3], [70, 42, 1.86, .34, .22], [112, 4, 1.76, .32, .2], [118, 32, 1.92, .34, .2], [146, -10, 1.68, .3, .1], [150, 22, 1.88, .33, .15], [38, 60, 1.72, .32, .2], [104, 60, 1.8, .33, .2]]) zacke(s * g + (s > 0 ? 5 : -3), l + (s > 0 ? 4 : -3), r + (s > 0 ? .07 : -.04), b, h);
+      for (const [g, l, r, b] of [[180, 6, 1.76, .33], [180, 40, 1.9, .35], [8, 76, 1.78, .33], [180, 74, 1.86, .34]]) zacke(g, l, r, b, .15);
+      for (const s of [-1, 1]) lock([kopfpunkt(s * 58, .6, .1), kopfpunkt(s * 70, .28, .27), kopfpunkt(s * 76, -.05, .2), kopfpunkt(s * 78, -.36, .15)], .15, .09, { schwung: .2 });
+      for (const [g, z, e, b] of [[-50, -60, -.04, .18], [-30, -40, .1, .18], [-11, -20, -.08, .19], [8, 2, .08, .17], [25, 31, -.1, .19], [44, 54, .04, .18]]) lock([kopfpunkt(g * .4, .97, .12), kopfpunkt(g * .8, .84, .42), kopfpunkt(g, .48, .35), kopfpunkt(z, e, .14)], b, .11, { schwung: .2 });
+      break; }
+    case 41: // Schattensträhnen: lässig gestuft bis zum Kiefer, schwere Strähnen fallen über ein Auge
+      kappe(.12, .6, -.55); wirbel(12, .27, .5, 1.5);
+      kranz(13, 92, 268, (g, i) => lock([kopfpunkt(g, .6, .06), kopfpunkt(g, .1, .27), kopfpunkt(g, -.45, .22), ring(g + (i % 2 ? 9 : -9), 1.06 + (i % 2) * .14, -1.02 - (i % 3) * .14, .98)], .23, .12, { schwung: .3 }));
+      kranz(11, 80, 280, (g, i) => lock([kopfpunkt(g, .9, .08), kopfpunkt(g, .62, .36), kopfpunkt(g, .12, .4), kopfpunkt(g + (i % 2 ? 11 : -11), -.34, .42)], .24, .13, { schwung: .25 }));
+      for (const s of [-1, 1]) for (const [g, e, b] of [[60, -.72, .16], [76, -.92, .19]]) lock([kopfpunkt(s * g * .5, .95, .06), kopfpunkt(s * g * .9, .56, .32), kopfpunkt(s * g, 0, .26), kopfpunkt(s * (g - 5), e, .16)], b, .1, { schwung: .25 });
+      for (const [g, z, e, b] of [[-50, -56, -.2, .16], [-36, -45, -.02, .15], [-20, -30, .1, .15], [2, -6, .02, .15], [14, 14, -.26, .18], [28, 30, -.44, .19], [43, 48, -.3, .17]]) lock([kopfpunkt(-10 + g * .3, .97, .07), kopfpunkt(-5 + g * .8, .79, .35), kopfpunkt(g, .4, .3), kopfpunkt(z, e, .13)], b, .1, { schwung: .22 });
+      break;
+    case 42: { // Kriegerknoten: Oberkopf zurückgebunden, darunter offen, zwei lange Strähnen vorn
+      kappe(.12, .74, -.55); const k = [0, 1.02, -.86];
+      kranz(13, 88, 272, (g, i) => lock([kopfpunkt(g, .3, .06), kopfpunkt(g, -.1, .2), ring(g, .98, -.75, .98), ring(g + (i % 2 ? 6 : -6), 1.04, -1.4 - (i % 3) * .16, 1.16)], .22, .11, { schwung: .35 }));
+      kranz(17, -92, 92, (g, i) => { const c = Math.cos(g * TIEF); lock([kopfpunkt(g, .2 + (.4 + (i % 2) * .07) * Math.max(0, c), .05), kopfpunkt(g, .5 + .32 * Math.max(0, c), .36), [Math.sin(g * TIEF) * .52, 1.04 + (.3 + (i % 2) * .08) * c, -.3], k], .2, .1, { schwung: 0 }); });
+      kranz(7, 110, 250, (g) => lock([kopfpunkt(g, .1, .05), kopfpunkt(g, .4, .19), [Math.sin(g * TIEF) * .4, .8, -1.02], k], .2, .09, { schwung: 0 }));
+      m.schlauch([[0, .92, -.76], [0, 1.16, -1]].map(amKopf), [[.23, .23], [.23, .23]], "#c8202f", { nu: 16, nv: 6 });
+      kranz(11, 0, 327, (g, i) => { const s = Math.sin(g * TIEF), c = Math.cos(g * TIEF), l = 1 + (i % 3) * .16; lock([[s * .1, 1.06, -.92 + c * .08], [s * .34, 1.42 + c * .22, -1.16 + c * .14], [s * .6 * l, 1.5 + c * .36, -1.42 + c * .1], [s * .84 * l, 1.24 + c * .56 * l, -1.72]], .2, .12, { schwung: .3 }); });
+      for (const s of [-1, 1]) {
+        lock([kopfpunkt(s * 14, .92, .05), kopfpunkt(s * 42, .7, .33), kopfpunkt(s * 62, .12, .24), kopfpunkt(s * 66, -.55, .17), ring(s * 60, .88, -1.18, .95)], .16, .09, { schwung: .35 });
+        lock([kopfpunkt(s * 8, .94, .06), kopfpunkt(s * 25, .76, .36), kopfpunkt(s * 40, .36, .3), kopfpunkt(s * 44, -.08, .14)], .11, .07, { schwung: .3 });
+      }
+      break; }
+    case 43: // Lange Mähne: hinter die Schultern geworfen, Stirn halb frei, ein kräftiger Scheitel
+      kappe(.12, .78, -.6); scheitel(.28, .4, 1.46);
+      kranz(17, 82, 278, (g, i) => lock([kopfpunkt(g, .75, .07), kopfpunkt(g, .1, .24), ring(g, 1.06, -.9, 1.1), ring(g, 1.14, -1.95, 1.46), ring(g + (i % 2 ? 5 : -5), 1.16, -2.85 - (i % 3) * .3, 1.56)], .27, .13, { schwung: .45, nv: 16 }));
+      kranz(11, 80, 280, (g, i) => lock([kopfpunkt(g, .92, .08), kopfpunkt(g, .55, .33), ring(g, 1.18, -.35, 1.16), ring(g + (i % 2 ? 8 : -8), 1.42, -1.15 - (i % 3) * .24, 1.42)], .24, .13, { schwung: .4 }));
+      for (const s of [-1, 1]) {
+        lock([kopfpunkt(s * 4, .99, .06), kopfpunkt(s * 30, .84, .4), kopfpunkt(s * 56, .4, .36), kopfpunkt(s * 68, -.2, .26), ring(s * 62, 1.06, -1.15, 1.1), ring(s * 54, 1.14, -1.95, 1.2)], .2, .11, { schwung: .4, nv: 16 });
+        lock([kopfpunkt(s * 3, .98, .07), kopfpunkt(s * 20, .82, .42), kopfpunkt(s * 42, .42, .36), kopfpunkt(s * 53, -.08, .22), kopfpunkt(s * 52, -.5, .15)], .15, .09, { schwung: .3 });
+      }
+      for (const s of [-1, 1]) for (const [g, e] of [[30, .42], [44, .2]]) lock([kopfpunkt(s * 2, .97, .08), kopfpunkt(s * g * .5, .86, .32), kopfpunkt(s * g, .66, .28), kopfpunkt(s * (g + 14), e, .2)], .18, .09, { schwung: .2 });
+      lock([kopfpunkt(4, .97, .08), kopfpunkt(9, .8, .38), kopfpunkt(19, .4, .3), kopfpunkt(13, -.02, .14)], .09, .06, { schwung: .3 });
+      break;
+    case 44: { // Undercut: Seiten kurz und dunkler, oben viel Volumen, zur Seite geworfen
+      kappe(.045, .5, -.4, mischfarbe(f, "#120c10", .45));
+      for (const s of [-1, 1]) lock([kopfpunkt(s * 74, .3, .02), kopfpunkt(s * 80, 0, .06), kopfpunkt(s * 77, -.42, .03)], .1, .04, { schwung: 0 });
+      for (let i = 0; i < 8; i++) { const z = .86 - i * .23, q = 1 - .3 * z * z, u = (i % 2) * .12; // von links über den Scheitel nach rechts
+        lock([[-.72 * q, .62 * q + .12, z * .96], [-.5 * q, 1.2 * q + .1, z * 1.06], [.14, 1.44 * q + .1 + u * .5, z * 1.12], [.8 * q, 1.12 * q + u, z * 1.12], [1.22 * q, .42 + u, z * 1.05]], .23, .15, { schwung: .2, nv: 16 });
+        if (i < 7) lock([[-.4 * q, 1.12 * q + .06, z - .1], [.1, 1.5 * q + .1, z - .08], [.72 * q, 1.42 * q + .04, z - .08], [1.2 * q, .98 * q + u, z - .06]], .18, .12, { schwung: .2 }); }
+      kranz(7, 130, 230, (g, i) => lock([[Math.sin(g * TIEF) * .3, 1.2, -.42], kopfpunkt(g, .84, .24), kopfpunkt(g, .52, .24), kopfpunkt(g + (i % 2 ? 6 : -6), .2, .14)], .22, .1, { schwung: .15 }));
+      for (const [g, z, e, b] of [[-30, -14, .34, .15], [-16, 6, .2, .17], [-2, 24, .06, .18], [12, 40, -.1, .18], [27, 54, -.2, .17]]) lock([kopfpunkt(g - 18, .8, .06), kopfpunkt(g - 8, .86, .42), kopfpunkt((g + z) / 2, .56, .44), kopfpunkt(z, e, .15)], b, .11, { schwung: .22 });
+      break; }
     // Ab hier nur für Monster und Kleiderpuppen
     case 22: { // Locken
       kappe(.12, .6, -.45); const ball = (g, y, r, ab) => m.kugel(amKopf(kopfpunkt(g, y, ab)), [r, r * .92, r], f, 3, 12, { normale: (p, n) => v3.add(n, vomKopf(p), .35), schwung: .05 });
@@ -292,15 +395,27 @@ function ZUBEHOER(m, a, nr) {
     for (let i = 0; i < 5; i++) { const w = (i / 5 + 0) * 6.283, p = [Math.sin(w), Math.cos(w)]; m.kugel(amKopf([p[0] * .8, y0 + .68, z0 + p[1] * .8]), [.075, .075, .075], "#fff3b0", 0, 10); m.kugel(amKopf([p[0] * .76, y0 + .16, z0 + p[1] * .76]), [.07, .09, .07], i % 2 ? "#2f7fd6" : "#d8263a", 0, 10); }
   }
 }
+// Rock mit Falten. Gelenk 6: schwingt mit den Oberschenkeln mit, damit bei Tritten kein Bein hindurchsticht.
+function baueRock(m, farbe, saum, unten, weit, falten = 15, form = .8) {
+  const ab = m.v.length, r = (u, t, plus) => { const w = u * Math.PI * 2, q = Math.pow(t, form), f = 1 + Math.sin(w * falten) * .055 * t + plus; return [Math.sin(w) * (.86 + (weit - .86) * q) * f, 5.32 + (unten - 5.32) * t, Math.cos(w) * (.6 + (weit * .82 - .6) * q) * f - .04]; };
+  m.gitter(150, 16, (u, t) => r(u, t, 0), farbe, 0, { deckel: false, schwung: (p) => Math.max(0, (4.8 - p[1]) * .12) });
+  m.gitter(150, 4, (u, t) => r(u, .88 + t * .07, .012), saum, 0, { deckel: false, schwung: (p) => Math.max(0, (4.8 - p[1]) * .12) });
+  gelenk(m, ab, 6);
+}
 function baueFigur(a) {
-  const m = new Netz(), z = a.wesen || {}, rnd = wuerfel(911 + a.frisur % 20 * 31), haut = a.puppe ? UNSICHTBAR : z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], farbe = STOFF[a.farbe || 0], o = outfitNr(a), anzug = "#262b3d";
-  const [oben, hose, schuh, sohle] = z.kleid || [[farbe, "#3a4256", "#f2f2f2", farbe], ["#f5f6fa", "#3a4256", "#6a4630", "#2a2322"], [farbe, "#2c3040", "#4a3225", "#221c1a"], [anzug, anzug, "#17181f", "#0e0e12"], ["#1d2130", "#1d2130", "#17181f", "#e3ad1d"], null,
+  const m = new Netz(), z = a.wesen || {}, rnd = wuerfel(911 + a.frisur % 20 * 31), W = !!a.frau && !a.wesen, haut = a.puppe ? UNSICHTBAR : z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], farbe = STOFF[a.farbe || 0], o = outfitNr(a), anzug = "#262b3d";
+  // Die weibliche Figur trägt dieselben Gegenstände in eigenem Schnitt: [Rockfarbe, Saum, Länge, Weite]
+  const rock = W && { 0: ["#23283a", farbe, 3.75, 1.38], 1: ["#7a1f33", "#f5f6fa", 3.7, 1.42], 2: ["#2c3040", farbe, 3.7, 1.36], 8: [mischfarbe(farbe, "#0a0612", .6), "#d9b23a", 3.3, 1.62] }[o], stiefel = W && o !== 3;
+  let [oben, hose, schuh, sohle] = z.kleid || [[farbe, "#3a4256", "#f2f2f2", farbe], ["#f5f6fa", "#3a4256", "#6a4630", "#2a2322"], [farbe, "#2c3040", "#4a3225", "#221c1a"], [anzug, anzug, "#17181f", "#0e0e12"], ["#1d2130", "#1d2130", "#17181f", "#e3ad1d"], null,
     [farbe, "#1b1d27", "#17181f", "#0e0e12"], [farbe, "#2b2f3c", "#3a2a22", "#1a1412"], [mischfarbe(farbe, "#0a0612", .55), "#1d1830", "#17181f", "#d9b23a"]][o];
+  if (rock) hose = "#1c1a26"; if (stiefel && o) [schuh, sohle] = [o === 1 || o === 2 ? "#4a2a20" : "#17181f", "#0e0e12"];
   const kopfteil = (fn) => vergroessere(m, fn), dabei = a.items || {};
   // Kopf, Ohren, Haare, Hals
-  const nase = (p) => { const y = p[1] - KOPF; return p[2] > .3 ? [p[0], p[1], p[2] + .1 * Math.exp(-(p[0] ** 2) / .0045 - (y + .37) ** 2 / (y > -.37 ? .02 : .004))] : p; };
+  const nase = (p) => { const y = p[1] - KOPF; return p[2] > .3 ? [p[0], p[1], p[2] + (W ? .065 : .1) * Math.exp(-(p[0] ** 2) / .0045 - (y + .37) ** 2 / (y > -.37 ? .02 : .004))] : p; };
+  // Weiblich: schmaleres Kinn
+  const gesicht = (p) => { const q = nase(p); if (!W) return q; const t = Math.min(1, Math.max(0, (-.18 - (p[1] - KOPF)) / .62)); return [q[0] * (1 - .1 * t * t * (3 - 2 * t)), q[1], q[2]]; };
   kopfteil(() => {
-  m.gitter(88, 60, (u, t) => amKopf(kopfpunkt(u * 360, -.985 + t * 1.985)), haut, 1, { beule: nase, normale: (p, n) => v3.add(v3.norm([p[0] * 1.15, (p[1] - KOPF) * .55 + .1, p[2] * 1.05]), n, .45) });
+  m.gitter(88, 60, (u, t) => amKopf(kopfpunkt(u * 360, -.985 + t * 1.985)), haut, 1, { beule: gesicht, normale: (p, n) => v3.add(v3.norm([p[0] * 1.15, (p[1] - KOPF) * .55 + .1, p[2] * 1.05]), n, .45) });
   if (z.ohren === "spitz") for (const s of [-1, 1]) m.schlauch([[s * .8, -.16, .02], [s * 1.02, -.04, -.08], [s * 1.42, .3, -.32]].map(amKopf), [[.2, .08], [.2, .07], [.004, .004]], haut, { nu: 12, oben: [0, 0, 1] });
   else if (a.frisur !== 25 && z.ohren !== "keine") for (const s of [-1, 1]) { m.kugel(amKopf([s * .81, -.16, -.06]), [.09, .22, .15], haut); m.kugel(amKopf([s * .865, -.14, -.02]), [.045, .14, .075], mischfarbe(haut, "#a03c28", .35), 0, 12); }
   if (a.frisur === 23) z.haut || m.gitter(64, 22, (u, t) => { const c = (Math.cos(u * Math.PI * 2) + 1) / 2, rand = -.35 + .93 * Math.pow(c, .7); return amKopf(kopfpunkt(u * 360, Math.min(.999, 1 - (1 - rand) * (1 - Math.cos(t * Math.PI / 2))), .018 - (t === 1 ? .04 : 0))); }, mischfarbe(haut, haar, .6), 0, { normale: (p) => vomKopf(p) });
@@ -312,18 +427,22 @@ function baueFigur(a) {
   m.schlauch([[0, 7.75, -.12], [0, 8.2, -.1], [0, 8.75, -.02], [0, 9.1, 0]], [[.5, .42], [.37, .34], [.335, .33], [.33, .32]], mischfarbe(haut, "#8a3b3b", .16), { nu: 20 });
   m.abRumpf = m.v.length;
   // Oberkörper
-  const weit = o === 0 ? 1.07 : 1, duenn = z.duenn || 1, saum = z.saum || (o === 0 ? 4.95 : o === 1 ? 4.85 : o === 7 ? 4.75 : 4.35);
-  const rumpf = [[saum, 1.02, .7], [saum + .25, 1.03, .71], [5.5, .92, .62], [6.1, .84, .56], [6.8, .98, .61], [7.3, 1.1, .62], [7.66, 1.05, .54], [7.95, .86, .46], [8.12, .46, .4], [8.2, .36, .35]];
-  m.gitter(48, 40, (u, t) => { const q = kurve(rumpf, t), w = u * Math.PI * 2; return [Math.sin(w) * q[1] * weit, q[0], Math.cos(w) * q[2] * weit - .04]; }, oben, 2);
-  if (o === 0) m.gitter(40, 8, (u, t) => { const w = u * Math.PI * 2, r = [.9, 1.04, 1.06, 1.06, 1.06, 1.06, 1.04, .9][Math.round(t * 7)]; return [Math.sin(w) * 1.05 * r, 4.82 + t * .34, Math.cos(w) * .7 * r - .04]; }, mischfarbe(farbe, "#000000", .25));
+  const weit = o === 0 ? 1.07 : 1, duenn = z.duenn || (W ? .86 : 1), saum = z.saum || (W && rock && o ? 5.15 : o === 0 ? 4.95 : o === 1 ? 4.85 : o === 7 ? 4.75 : 4.35);
+  const rumpf = W ? [[saum, .99, .68], [saum + .22, .97, .66], [5.62, .84, .57], [6.1, .75, .5], [6.75, .86, .54], [7.3, .95, .54], [7.66, .96, .5], [7.95, .8, .44], [8.12, .46, .39], [8.2, .36, .34]] : [[saum, 1.02, .7], [saum + .25, 1.03, .71], [5.5, .92, .62], [6.1, .84, .56], [6.8, .98, .61], [7.3, 1.1, .62], [7.66, 1.05, .54], [7.95, .86, .46], [8.12, .46, .4], [8.2, .36, .35]];
+  m.gitter(48, 40, (u, t) => { const q = kurve(rumpf, t), w = u * Math.PI * 2; return [Math.sin(w) * q[1] * weit, q[0], Math.cos(w) * q[2] * weit - .04 + (W && Math.cos(w) > 0 ? .17 * Math.cos(w) ** 1.5 * Math.exp(-((q[0] - 6.95) ** 2) / .2) : 0)]; }, oben, 2);
+  if (o === 0) m.gitter(40, 8, (u, t) => { const w = u * Math.PI * 2, r = [.9, 1.04, 1.06, 1.06, 1.06, 1.06, 1.04, .9][Math.round(t * 7)]; return [Math.sin(w) * (W ? 1 : 1.05) * r, 4.82 + t * .34, Math.cos(w) * .7 * r - .04]; }, mischfarbe(farbe, "#000000", .25));
   // Arme und Hände
   for (const s of [-1, 1]) {
     const abArm = m.v.length, tasche = s > 0 && o !== 4 && !z.offen && !a.kampf, faust = dabei.hand ? s < 0 || a.kampf : a.kampf && !z.krallen && !z.offen, k = o === 4 ? .88 : 1, dunkler = o === 0 ? mischfarbe(farbe, "#000000", .25) : o === 1 ? "#dfe3ee" : o === 5 ? z.aufschlag || z.hand || mischfarbe(oben, "#000000", .3) : o === 6 ? mischfarbe(oben, "#000000", .3) : o === 7 ? "#1b1d27" : o === 8 ? "#d9b23a" : "#ffffff", hautHand = z.hand || haut, drohend = z.offen && !dabei.hand;
     // Schulter, Ellbogen, Handgelenk: eine Hand in der Tasche, die andere locker
-    const arm = tasche ? [[.8, 7.6, -.04], [1.14, 7.34, -.06], [1.46, 6.72, -.22], [1.68, 6.08, -.34], [1.46, 5.6, -.02], [1.14, 5.2, .24]] : drohend ? [[.8, 7.6, -.04], [1.16, 7.36, -.04], [1.56, 6.75, -.14], [1.86, 6.1, -.12], [1.98, 5.5, .2], [2.04, 5.02, .56]] : [[.8, 7.6, -.04], [1.14, 7.34, -.04], [1.4, 6.7, -.12], [1.56, 6.05, -.16], [1.64, 5.45, .04], [1.66, 4.95, .24]];
+    const arm = tasche && W ? [[.8, 7.6, -.04], [1.14, 7.34, -.08], [1.52, 6.75, -.26], [1.84, 6.2, -.36], [1.55, 5.85, -.06], [1.22, 5.62, .18]] : tasche ? [[.8, 7.6, -.04], [1.14, 7.34, -.06], [1.46, 6.72, -.22], [1.68, 6.08, -.34], [1.46, 5.6, -.02], [1.14, 5.2, .24]] : drohend ? [[.8, 7.6, -.04], [1.16, 7.36, -.04], [1.56, 6.75, -.14], [1.86, 6.1, -.12], [1.98, 5.5, .2], [2.04, 5.02, .56]] : [[.8, 7.6, -.04], [1.14, 7.34, -.04], [1.4, 6.7, -.12], [1.56, 6.05, -.16], [1.64, 5.45, .04], [1.66, 4.95, .24]];
     const A = arm.map(([x, y, z]) => [s * x * k, y, z]), w = A[5], d = v3.norm(v3.sub(w, A[4]));
     m.schlauch(A, [[.28, .26], [.36, .36], [.32, .33], [.3, .31], [.28, .28], [.26, .26]].map((r) => r.map((x) => x * weit * duenn * (z.arm || 1))), z.aermel || (o === 7 ? "#1b1d27" : oben), { nu: 18, nv: 30 });
     m.schlauch([v3.add(w, d, -.14), v3.add(w, d, .1)], [[.29, .29], [.28, .28]].map((r) => r.map((x) => x * duenn * (z.arm || 1))), dunkler, { nu: 18, nv: 4 });
+    if (tasche && W) { // Hand in die Hüfte gestemmt
+      m.schlauch([w, [1.12, 5.55, .3], [.98, 5.48, .46]], [[.17, .19], [.15, .23], [.1, .2]], hautHand, { nu: 14, oben: [0, 1, 0] });
+      for (let i = 0; i < 4; i++) { const y = 5.66 - i * .125; m.schlauch([[1.02, y, .42], [.86, y - .05, .6], [.66, y - .1, .71 + (i ? 0 : .02)], [.6, y - .11, .72]], [[.07, .07], [.068, .068], [.055, .055], [.01, .01]], hautHand, { nu: 8, nv: 10 }); }
+      gelenk(m, abArm, 2); continue; }
     if (tasche) { gelenk(m, abArm, 2); m.schlauch([w, v3.add(w, d, .3), [.72, 4.75, .3]], [[.2, .2], [.2, .2], [.1, .1]], hautHand, { nu: 12 }); gelenk(m, abArm, 2); continue; }
     const p = (l, q, f = 0) => [w[0] + f, w[1] - l, w[2] + l * .12 - q];
     m.schlauch([p(-.05, 0), p(.3, 0), p(.62, .0), p(.72, 0)], [[.14, .16], [.14, .21], [.13, .24], [.09, .2]], hautHand, { nu: 14, oben: [0, 0, 1] });
@@ -334,11 +453,15 @@ function baueFigur(a) {
   // Beine und Schuhe
   if (!z.schwebt) for (const s of [-1, 1]) {
     const abBein = m.v.length;
-    m.schlauch([[s * .44, 5.2, -.04], [s * .52, 4.5, -.03], [s * .66, 3.5, .05], [s * .78, 2.75, .08], [s * .92, 1.6, -.04], [s * 1.02, .62, -.06], [s * 1.03, .42, -.05]], [[.42, .46], [.47, .54], [.43, .46], [.35, .38], [.35, .38], [.31, .35], [.32, .36]].map((r) => r.map((x) => x * duenn)), hose, { nu: 22, nv: 34 });
+    m.schlauch([[s * .44, 5.2, -.04], [s * .52, 4.5, -.03], [s * .66, 3.5, .05], [s * .78, 2.75, .08], [s * .92, 1.6, -.04], [s * 1.02, .62, -.06], [s * 1.03, .42, -.05]].map(([x, y, z]) => [x * (W ? 1 - .24 * Math.min(1, Math.max(0, (5 - y) / 3)) : 1), y, z]), [[.42, .46], [.47, .54], [.43, .46], [.35, .38], [.35, .38], [.31, .35], [.32, .36]].map((r, i) => r.map((x) => x * (W ? [1.12, 1, .9, .82, .84, .74, .74][i] : duenn))), hose, { nu: 22, nv: 34 });
+    if (stiefel) m.schlauch([o ? [s * .605, 2.5, .07] : [s * .74, 1.15, -.05], o ? [s * .69, 1.6, -.04] : [s * .76, .9, -.05], [s * .78, .62, -.06], [s * .79, .36, -.04]], [[.36, .38], [.35, .37], [.29, .32], [.31, .35]], schuh, { nu: 22, nv: 16 }); // Stiefelschaft
+    const abSchuh = m.v.length;
     m.gitter(26, 12, (u, t) => { const w = u * Math.PI * 2, z = Math.cos(w), b = 1 - t * t * .75; return [s * (1.05 + (z > 0 ? z * .24 : 0)) + Math.sin(w) * .33 * (z > 0 ? 1 - z * .12 : 1) * Math.sqrt(b), .16 + t * .5, .16 + z * (z > 0 ? .78 * Math.pow(b, .8) : .48 * Math.sqrt(b)) - t * .12]; }, schuh);
     m.gitter(26, 4, (u, t) => { const w = u * Math.PI * 2, z = Math.cos(w); return [s * (1.05 + (z > 0 ? z * .24 : 0)) + Math.sin(w) * .36, t * .18, .16 + z * (z > 0 ? .83 : .52)]; }, sohle);
+    if (W) for (let i = abSchuh; i < m.v.length; i += 11) { m.v[i] = s * .8 + (m.v[i] - s * 1.05) * .9; m.v[i + 2] = .1 + (m.v[i + 2] - .1) * .88; }
     gelenk(m, abBein, s < 0 ? 3 : 4);
   }
+  if (rock) baueRock(m, ...rock);
   // Ausstattung je Outfit
   if (o === 0) { // Kapuze und Bänder
     m.schlauch([[-.1, 7.72, .56], [-.5, 7.98, .42], [-.74, 8.2, -.1], [-.5, 8.3, -.55], [0, 8.32, -.7], [.5, 8.3, -.55], [.74, 8.2, -.1], [.5, 7.98, .42], [.1, 7.72, .56]], [[.1, .1], [.2, .17], [.25, .22], [.27, .25], [.28, .26], [.27, .25], [.25, .22], [.2, .17], [.1, .1]], farbe, { nu: 14, nv: 44, oben: [0, 1, 0] });
@@ -365,9 +488,10 @@ function baueFigur(a) {
     if (z.muskel) for (let i = abKoerper; i < m.v.length; i += 11) { const q = Math.min(1, Math.max(0, (m.v[i + 1] - 4.7) / 1.8)), f = 1 + (z.muskel - 1) * q * q * (3 - 2 * q); m.v[i] *= f; m.v[i + 2] *= 1 + (f - 1) * .7; }
     baueTeile(m, teile.filter(([n]) => n === "fluegel"), z, KOERPERTEILE);
   }
+  if (W) for (let i = abKoerper; i < m.v.length; i += 11) m.v[i] *= SCHMAL; // schmalere Schultern, alles darunter passend dazu
   // Accessoires
   kopfteil(() => {
-  if (a.stein != null && STEINE[a.stein]) baueStein(m, STEINE[a.stein].farbe, [5, 7, 12, 13, 14].includes(a.frisur) ? .16 : [0, 9, 10].includes(a.frisur) ? .1 : 0);
+  if (a.stein != null && STEINE[a.stein]) baueStein(m, STEINE[a.stein].farbe, [5, 7, 12, 13, 14, 30, 31, 32, 33, 34, 40, 41].includes(a.frisur) ? .16 : [0, 9, 10].includes(a.frisur) ? .1 : 0);
   });
   for (const [platz, id] of Object.entries(dabei)) { const ab = m.v.length; baueGegenstand(m, id, a); if (platz === "hand") gelenk(m, ab, 5); }
   return m;
@@ -401,7 +525,7 @@ function maleZeichen(a, { g, strich, fuell }, haut) {
 /* ---------- 3. Texturen: Gesicht (offen, geschlossen) und Oberkörper (vorn, hinten) ---------- */
 function maleTextur(a) {
   const c = document.createElement("canvas"); c.width = c.height = 2048; const g = c.getContext("2d");
-  const z = a.wesen || {}, haut = z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], dunkel = "#1c1620", blick = a.miene ? 1 : a.blick || 0, schatten = mischfarbe(haut, "#7a2f3a", .3);
+  const z = a.wesen || {}, haut = z.haut || HAUT[a.haut], haar = z.haar || HAAR[a.haar], dunkel = "#1c1620", blick = a.miene ? 1 : a.blick || 0, W = !!a.frau && !a.wesen, schatten = mischfarbe(haut, "#7a2f3a", .3);
   const weg = (pkt) => { g.beginPath(); pkt.forEach((p, i) => i ? (p.length === 2 ? g.lineTo(...p) : p.length === 4 ? g.quadraticCurveTo(...p) : g.bezierCurveTo(...p)) : g.moveTo(...p)); };
   const strich = (pkt, w, f) => { weg(pkt); g.lineWidth = w; g.strokeStyle = f; g.lineCap = g.lineJoin = "round"; g.stroke(); }, fuell = (pkt, f) => { weg(pkt); g.closePath(); g.fillStyle = f; g.fill(); }, werkzeug = { g, strich, fuell };
   // Augenform: innere Ecke links, äußere rechts (wird gespiegelt)
@@ -411,13 +535,13 @@ function maleTextur(a) {
   const hautschatten = mischfarbe(haut, "#7a2f22", .27);
   for (const zu of [0, 1]) {
     g.save(); g.beginPath(); g.rect(zu * 1024, 0, 1024, 1024); g.clip(); g.setTransform(512, 0, 0, -512, zu * 1024 + 512, 512);
-    if (a.frisur !== 23) { const tief = [0, 1, 5, 7, 9, 10, 12, 13, 14].includes(a.frisur) ? .2 : [3, 6, 8].includes(a.frisur) ? .62 : .46, z = []; for (let i = 0; i <= 14; i++) z.push([-1 + i / 7, tief + (i % 2 ? -.13 : .08) + Math.sin(i * 2.3) * .05]); fuell([[-1, 1], ...z, [1, 1]], hautschatten); } // Schatten der Haare, hart und gezackt
+    if (a.frisur !== 23) { const tief = [0, 1, 5, 7, 9, 10, 12, 13, 14, 30, 31, 32, 33, 34, 40, 41].includes(a.frisur) ? .2 : [3, 6, 8, 42, 43].includes(a.frisur) ? .68 : .46, z = []; for (let i = 0; i <= 14; i++) z.push([-1 + i / 7, tief + (i % 2 ? -.13 : .08) + Math.sin(i * 2.3) * .05]); fuell([[-1, 1], ...z, [1, 1]], hautschatten); } // Schatten der Haare, hart und gezackt
     if (a.wesen) maleWesenUnten(z, werkzeug); else maleZeichen(a, werkzeug, haut);
     const glut = !a.wesen && a.augenart === 1, rune = !a.wesen && a.augenart === 2;
     for (const s of [-1, 1]) {
       const aug = (s > 0 && (z.auge2 || (!a.wesen && a.augenart === 3 && AUGEN[((a.augen || 0) + 4) % AUGEN.length]))) || z.auge || AUGEN[a.augen || 0];
       if (z.augenlos) continue;
-      g.save(); g.scale(s, 1); g.translate(.355, -.155); g.scale(.9, .92);
+      g.save(); g.scale(s, 1); g.translate(.355, W ? -.16 : -.155); g.scale(W ? .98 : .9, W ? 1.14 : .92);
       if (zu || (a.miene === 2 && s < 0)) { strich([[-.19, -.06], [0, -.13, .22, -.045]], .026, dunkel); }
       else {
         if (glut || rune) { g.save(); g.scale(1.6, 1); const r = g.createRadialGradient(0, 0, .08, 0, 0, .16); r.addColorStop(0, aug + "55"); r.addColorStop(1, aug + "00"); g.fillStyle = r; g.fillRect(-.3, -.3, .6, .6); g.restore(); } // Leuchten um das Auge
@@ -434,12 +558,16 @@ function maleTextur(a) {
         if (glut) { strich([[.2, .06], [.36, .12, .6, .1]], .035, aug + "cc"); strich([[.2, .06], [.36, .12, .58, .1]], .012, "#ffffff"); } // Lichtspur aus dem Augenwinkel
         strich([F.o[0], F.o[1]], .024, dunkel); fuell([[-.02, F.o[1][3] * .86], [.12, F.o[1][3] + .015, .255, F.o[1][5] - .004], [.16, F.o[1][3] - .02, -.02, F.o[1][3] * .62]], dunkel); // Oberlid, nach außen kräftiger
         strich([[.17, -.05], [.11, -.112, -.02, -.12]], .008, mischfarbe(dunkel, haut, .25)); strich([[-.13, F.o[1][3] + .03], [.03, F.o[1][3] + .062, .2, F.o[1][3] + .012]], .008, mischfarbe(schatten, "#3a1420", .35)); // Unterlid und Lidfalte
-        strich([[-.12, -.155], [0, -.175, .1, -.158]], .006, schatten);
+        if (!W) strich([[-.12, -.155], [0, -.175, .1, -.158]], .006, schatten);
+        if (W) { const x = F.o[1][4], y = F.o[1][5]; fuell([[x - .1, y + .045], [x + .02, y + .03, x + .1, y + .075], [x + .03, y - .005, x - .03, y - .012]], dunkel); fuell([[x - .16, y + .062], [x - .06, y + .08, x + .02, y + .125], [x - .04, y + .04, x - .09, y + .035]], dunkel); strich([[x - .05, y - .06], [x, y - .06, x + .045, y - .03]], .011, dunkel); } // Wimpern
       }
+      if (W) { g.translate(0, .1); g.scale(.96, .62); } // Brauen schmaler
       fuell(F.braue, mischfarbe(haar, "#120c14", .5)); g.restore();
     }
     if (a.wesen && maleWesenOben(a.miene === 2 ? { ...z, schmerz: 1 } : z, werkzeug, zu)) { g.restore(); continue; }
     const zug = mischfarbe(haut, "#2a0f10", .72); fuell([[.0, -.2], [.035, -.3], [.1, -.4], [.055, -.435], [-.02, -.42], [.02, -.37]], hautschatten); strich([[.035, -.27], [.06, -.35, .085, -.392]], .007, zug); strich([[-.035, -.428], [.005, -.44, .035, -.426]], .009, zug); // Nase mit harter Schattenseite
+    if (W) { g.translate(0, -.012); g.scale(.8, 1); }
+    if (W && !a.miene) { const lippe = mischfarbe(haut, "#a8283c", .5); fuell([[-.13, -.637], [-.05, -.598, .005, -.614], [.06, -.596, .15, -.62], [0, -.655, -.13, -.637]], lippe); fuell([[-.11, -.645], [0, -.66, .13, -.632], [.08, -.7, .01, -.703], [-.07, -.7, -.11, -.645]], mischfarbe(lippe, "#ffffff", .1)); }
     if (a.miene) { // Kampfschrei mit offenem Mund oder zusammengebissene Zähne
       const auf = a.miene === 1, form = auf ? [[-.17, -.575], [0, -.55, .19, -.565], [.2, -.7, .08, -.79], [0, -.815, -.09, -.785], [-.2, -.69, -.17, -.575]] : [[-.18, -.63], [0, -.545, .2, -.615], [.22, -.67, .18, -.72], [0, -.67, -.16, -.735], [-.2, -.69, -.18, -.63]]; fuell(form, auf ? "#4a1016" : "#f6efe6");
       if (auf) { fuell([[-.145, -.583], [0, -.56, .165, -.573], [.15, -.615, .13, -.62], [0, -.605, -.12, -.625], [-.14, -.61, -.145, -.583]], "#f6efe6"); fuell([[-.07, -.765], [0, -.7, .075, -.765], [0, -.81, -.07, -.765]], "#b04a4a"); } else { strich([[-.17, -.685], [.01, -.61, .19, -.668]], .009, zug); for (const x of [-.09, -.02, .05, .12]) strich([[x, -.59], [x, -.695]], .006, zug); }
@@ -464,6 +592,10 @@ function maleTextur(a) {
       const gold = "#d9b23a"; fuell([[-.2, 8.35], [.2, 8.35], [.1, 7.4], [0, 7.2], [-.1, 7.4]], "#f5f6fa");
       for (const s of [-1, 1]) { strich([[s * .22, 8.4], [s * .14, 7.3], [s * .14, 4.2]], .05, gold); strich([[s * .55, 7.75], [s * 1.1, 7.35]], .03, gold); }
       strich([[-1.5, 4.5], [1.5, 4.5]], .06, gold); g.beginPath(); g.ellipse(0, 7.05, .09, .11, 0, 0, 7); g.fillStyle = "#c8202f"; g.fill(); g.lineWidth = .02; g.strokeStyle = gold; g.stroke(); }
+    else if (o === 1 && W) { // Bluse mit Schleife und Mieder
+      strich([[0, 8.2], [0, 4.2]], .02, "#b9c0d4"); for (const s of [-1, 1]) for (const x of [.24, .42]) strich([[s * x, 7.5], [s * x * .8, 6]], .012, "#ccd2e0");
+      fuell([[-1.5, 6.3], [-.3, 6.3], [0, 6.12], [.3, 6.3], [1.5, 6.3], [1.5, 4.2], [-1.5, 4.2]], "#23222d"); for (const s of [-1, 1]) strich([[s * .34, 6.28], [s * .28, 5.2]], .02, "#4a4a5c"); for (const y of [6, 5.75, 5.5]) for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * .12, y, .03, .03, 0, 0, 7); g.fillStyle = "#d9b23a"; g.fill(); }
+      for (const s of [-1, 1]) { fuell([[0, 7.72], [s * .2, 7.95, s * .4, 7.86], [s * .34, 7.7, s * .4, 7.52], [s * .2, 7.52, 0, 7.72]], "#17141c"); fuell([[s * .02, 7.7], [s * .2, 7.05], [s * .07, 7.12], [0, 7.6]], "#17141c"); } g.beginPath(); g.ellipse(0, 7.71, .07, .08, 0, 0, 7); g.fillStyle = "#3a3546"; g.fill(); }
     else if (o === 1) { strich([[0, 8.2], [0, 4.2]], .025, "#b9c0d4"); for (let y = 7.5; y > 5; y -= .55) { g.beginPath(); g.ellipse(.07, y, .035, .035, 0, 0, 7); g.fillStyle = "#8b93aa"; g.fill(); } strich([[.36, 7], [.36, 6.65], [.55, 6.55], [.74, 6.65], [.74, 7], [.36, 7]], .02, "#b9c0d4"); }
     else {
       fuell([[-.42, 8.4], [.42, 8.4], [.04, 6], [-.04, 6]], "#ffffff"); strich([[0, 8.2], [0, 6]], .018, "#c3c9da");
@@ -485,11 +617,11 @@ const buehne3d = (() => {
   uniform vec4 cam; uniform vec2 dreh; uniform float seiten, linie, zeit; uniform vec4 arme, beine, rumpf; uniform vec2 fuss, tiefe; uniform float kipp; out vec3 vn, vr, vp, vc; flat out float va;
   void dreh_x(inout vec3 q, inout vec3 e, vec2 m, float w){ float c=cos(w), s=sin(w); vec2 v=q.yz-m; q.yz=m+vec2(v.x*c+v.y*s,v.y*c-v.x*s); e.yz=vec2(e.y*c+e.z*s,e.z*c-e.y*s); }
   void main(){ vec3 q=p, e=n; float s=art.y, bo=floor(art.x/10.+.01); if(s<-.5){ float k=zeit*.6; mat2 o=mat2(cos(k),-sin(k),sin(k),cos(k)); q.xz=o*q.xz; e.xz=o*e.xz; q.y+=sin(zeit*1.3+p.y*3.)*.08; s=0.; } q.y+=sin(zeit*1.9)*.035*smoothstep(4.5,7.8,p.y); q.xz+=vec2(sin(zeit*1.5+p.y*.9),cos(zeit*1.2+p.y))*s*.07; q.z-=s*rumpf.z; q+=e*linie;
-    bool links=bo<1.5||bo>4.5, bein=bo>2.5&&bo<4.5;
+    bool rock=bo>5.5, links=bo<1.5||bo>4.5, bein=bo>2.5&&bo<4.5; if(rock){ dreh_x(q,e,vec2(5.,-.05),mix(beine.x,beine.y,smoothstep(-.35,.35,p.x))*.86*smoothstep(5.25,4.5,p.y)); bo=0.; }
     if(bein){ bool li=bo<3.5; float h=li?beine.x:beine.y, k=li?beine.z:beine.w, y0=q.y; dreh_x(q,e,vec2(.5,-.05),(li?fuss.x:fuss.y)*smoothstep(.8,.45,y0)); dreh_x(q,e,vec2(2.75,.08),k*smoothstep(3.15,2.35,y0)); dreh_x(q,e,vec2(4.9,0.),h); }
     else if(bo>.5){ float w=links?arme.x:arme.y, k=links?arme.z:arme.w; dreh_x(q,e,vec2(6.,-.16),k*(bo>4.5?1.:smoothstep(6.35,5.65,q.y))); dreh_x(q,e,vec2(7.45,-.04),w); }
     if(!bein){ float g=bo>.5?1.:smoothstep(4.4,7.,p.y), c=cos(rumpf.y*g), s=sin(rumpf.y*g); mat2 d=mat2(c,-s,s,c); q.xz=d*q.xz; e.xz=d*e.xz; dreh_x(q,e,vec2(4.7,0.),-rumpf.x*g); }
-    mat2 r=mat2(dreh.x,-dreh.y,dreh.y,dreh.x); q.xz=r*q.xz; vec3 m=e; m.xz=r*m.xz; vn=n; vr=m; vp=p; vc=c; va=art.x-bo*10.;
+    mat2 r=mat2(dreh.x,-dreh.y,dreh.y,dreh.x); q.xz=r*q.xz; vec3 m=e; m.xz=r*m.xz; vn=n; vr=m; vp=p; vc=c; va=art.x-floor(art.x/10.+.01)*10.;
     q.y-=cam.y; q.yz=vec2(q.y*cos(kipp)+q.z*sin(kipp),q.z*cos(kipp)-q.y*sin(kipp)); float w=cam.z-q.z; gl_Position=vec4((q.x-cam.x)*cam.w/seiten,q.y*cam.w,w*tiefe.x+tiefe.y,w); }`;
   const FS = `#version 300 es
   precision highp float; in vec3 vn, vr, vp, vc; flat in float va; uniform sampler2D tex; uniform float linie, lid, zeit; out vec4 f;
@@ -512,12 +644,12 @@ const buehne3d = (() => {
   }
   const leer = document.createElement("canvas"); leer.width = leer.height = 2; const klein = document.createElement("canvas");
   function figur(a) {
-    const key = JSON.stringify([a.haut, a.frisur, a.haar, a.augen || 0, a.blick || 0, a.outfit, a.farbe || 0, a.extra, a.items || 0, a.nur || 0, a.wesen || 0, a.stein ?? -1, a.spitzen || 0, a.augenart || 0, a.zeichen || 0, a.kampf || 0, a.miene || 0]); if (lager.has(key)) return lager.get(key);
+    const key = JSON.stringify([a.haut, a.frisur, a.haar, a.augen || 0, a.blick || 0, a.outfit, a.farbe || 0, a.extra, a.items || 0, a.nur || 0, a.wesen || 0, a.stein ?? -1, a.spitzen || 0, a.augenart || 0, a.zeichen || 0, a.kampf || 0, a.miene || 0, a.frau || 0]); if (lager.has(key)) return lager.get(key);
     if (lager.size > 14) { const [k, x] = lager.entries().next().value; gl.deleteVertexArray(x.vao); x.puffer.forEach((b) => gl.deleteBuffer(b)); gl.deleteTexture(x.tex); lager.delete(k); }
-    const m = a.nur ? baueEinzeln(a.nur) : baueFigur(a), vao = gl.createVertexArray(), puffer = [gl.createBuffer(), gl.createBuffer()], tex = gl.createTexture(); gl.bindVertexArray(vao);
+    const m = a.nur ? baueEinzeln(a.nur, a.frau) : baueFigur(a), vao = gl.createVertexArray(), puffer = [gl.createBuffer(), gl.createBuffer()], tex = gl.createTexture(); gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, puffer[0]); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, puffer[1]); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(m.i), gl.STATIC_DRAW);
     [[3, 0], [3, 12], [3, 24], [2, 36]].forEach(([n, ab], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 44, ab); });
-    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a.nur ? (gegenstand(a.nur).kleid ? maleTextur(puppe(gegenstand(a.nur))) : leer) : maleTextur(a)); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, a.nur ? (gegenstand(a.nur).kleid ? maleTextur(puppe(gegenstand(a.nur), a.frau)) : leer) : maleTextur(a)); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     const x = { vao, puffer, tex, n: m.i.length, hoehe: m.hoehe, mitte: m.mitte || 0 }; lager.set(key, x); return x;
   }
   function male(ziel, a, { ganz, rahmen = 0, dreh = 0, zeit = 0, lid = 0, pose = [0, 0, 0, 0], kam, auraTeil = 1 }) {
@@ -623,7 +755,7 @@ function avatarBild(a, name, { ganz = false, rahmen = 0, pose, lebendig = false,
 
 // Gegenstand allein, für Inventar und Beute
 function gegenstandBild(id, { breite = 180, lebendig = false } = {}) {
-  const el = h("canvas.gegenstandbild", { width: breite, height: breite, "aria-hidden": "true" }), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, a = { nur: id };
+  const el = h("canvas.gegenstandbild", { width: breite, height: breite, "aria-hidden": "true" }), ruhig = matchMedia("(prefers-reduced-motion: reduce)").matches, a = { nur: id, frau: profil().frau };
   const bild = (t) => buehne3d.male(el, a, { dreh: lebendig && !ruhig ? t * .9 - .4 : -.45, zeit: t }); bild(0);
   if (lebendig && !ruhig) buehne3d.belebe({ el, bild }); return el;
 }

@@ -430,6 +430,7 @@ function lektionSeite(id) {
 const istAvatarSeite = (arg) => ["charakter", "avatar", "profil", "inventar", "skills", "arena", "rangliste"].includes(arg) || /^(dungeon|duell)(-|$)/.test(arg);
 function avatarRoute(arg = "") {
   const teil = (id, ...inhalt) => menueRahmen("avatar", AVATARMENUE(), id, inhalt.flat());
+  if (arg === "neu" && (TESTVERSION || istNeu())) return erstellenSeite();
   if (arg === "arena") return teil("arena", arenaBereich());
   if (arg === "rangliste") return teil("rangliste", ranglisteBereich());
   if (/^(dungeon|duell)(-|$)/.test(arg)) {
@@ -463,11 +464,13 @@ async function zeige(springen) {
   const seite = ["heute", "news", "avatar", "lernen"].includes(bereich) ? bereich : "heute", nr = ++lauf;
   document.querySelectorAll(".kopf nav a").forEach((a) => a.getAttribute("href") === "#" + seite ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   let teile;
-  try { teile = seite === "heute" ? await heute(arg) : seite === "news" ? await news() : seite === "avatar" ? avatarRoute(arg) : lernRoute(arg); }
+  // Neue Spieler erstellen zuerst ihre Figur
+  const neuHier = istNeu(); if (neuHier && !springen && main.querySelector(".erstellen")) return; document.body.classList.toggle("erstellt-gerade", neuHier);
+  try { teile = neuHier ? erstellenSeite() : seite === "heute" ? await heute(arg) : seite === "news" ? await news() : seite === "avatar" ? avatarRoute(arg) : lernRoute(arg); }
   catch (e) { console.error(e); teile = [offline()]; }
   if (nr !== lauf) return; // inzwischen wurde woanders hin gewechselt
   main.replaceChildren(...teile.filter(Boolean));
-  document.title = (["avatar", "lernen"].includes(seite) && main.querySelector("h1") ? main.querySelector("h1").textContent : (EN ? { heute: "Today", news: "News", avatar: "Avatar", lernen: "Learn" } : { heute: "Heute", news: "News", avatar: "Avatar", lernen: "Lernen" })[seite]) + " | Finanzhero";
+  document.title = ((["avatar", "lernen"].includes(seite) || neuHier) && main.querySelector("h1") ? main.querySelector("h1").textContent : (EN ? { heute: "Today", news: "News", avatar: "Avatar", lernen: "Learn" } : { heute: "Heute", news: "News", avatar: "Avatar", lernen: "Lernen" })[seite]) + " | Finanzhero";
   if (springen) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
 
